@@ -19,9 +19,9 @@ export function DbAuditsFilters({
   loading = false,
 }) {
   return (
-    <form onSubmit={onSearchSubmit} className="flex flex-wrap items-center justify-between gap-3">
+    <form onSubmit={onSearchSubmit} className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-48 sm:w-64">
+        <div className="relative flex-1 sm:w-64 min-w-[140px]">
           <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
           <Input
             placeholder="Search collection, details, ID..."

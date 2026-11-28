@@ -5,6 +5,7 @@ import validate from "../middlewares/validate.js";
 import authMiddleware from "../middlewares/auth.middleware.js";
 import {
     loginLimiter,
+    adminLoginLimiter,
     registerLimiter,
     forgotPasswordLimiter,
     unlockLimiter,
@@ -32,16 +33,25 @@ router.post(
 // Admin dedicated login endpoint
 router.post(
     "/admin/login",
+    adminLoginLimiter,
     validate(validations.authValidations.login),
     controllers.authController.adminLogin
 );
 
-// 3. Social Authentication
+// 3. Social Authentication & OAuth 2.0 Web Flows (Google & GitHub)
 router.post(
     "/verify-social-token",
     loginLimiter,
     controllers.authController.verifySocialToken
 );
+router.get("/google", controllers.authController.initiateGoogleAuth);
+router.get("/google/callback", controllers.authController.handleGoogleCallback);
+router.get("/github", controllers.authController.initiateGithubAuth);
+router.get("/github/callback", controllers.authController.handleGithubCallback);
+
+// Email Verification Endpoints
+router.get("/verify-email", controllers.authController.verifyEmail);
+router.post("/verify-email", controllers.authController.verifyEmail);
 
 // 4. Layer 5: Safe Password Reset Flow (Anti-Enumeration + 60s Account Cooldown + Rate Limiter)
 router.post(
@@ -103,6 +113,9 @@ router.post(
 // Authenticated Routes (Requires Valid JWT Access Token)
 // -----------------------------------------------------------------------------
 router.use(authMiddleware);
+
+router.get("/me", controllers.authController.getMe);
+router.post("/send-verification-email", controllers.authController.sendVerificationEmail);
 
 // 2FA Management Endpoints
 router.post("/2fa/generate", controllers.authController.generate2FA);

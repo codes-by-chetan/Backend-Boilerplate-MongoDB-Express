@@ -6,6 +6,12 @@ import asyncHandler from "../utils/asyncHandler.js";
 import httpStatus from "http-status";
 import config from "../config/env.config.js";
 import { resolveClientAppUrl } from "../utils/urlHelper.js";
+import crypto from "crypto";
+import models from "../models/index.js";
+
+const getBaseServerUrl = (req) => {
+    return config.selfHostUrl || config.self_host_url || `${req.protocol}://${req.get("host")}`;
+};
 
 const setAuthCookies = (res, tokens) => {
     if (tokens.accessToken) {
@@ -28,7 +34,7 @@ const clearAuthCookies = (res) => {
 };
 
 const register = asyncHandler(async (req, res) => {
-    const userData = await services.authService.registerUser(req.body);
+    const userData = await services.authService.registerUser(req.body, req);
     const authTokens = await userData.generateAuthTokens(req);
     setAuthCookies(res, authTokens);
 
@@ -40,6 +46,7 @@ const register = asyncHandler(async (req, res) => {
         contactNumber: userData.contactNumber,
         role: userData.role,
         fullNameString: userData.fullNameString,
+        isEmailVerified: userData.isEmailVerified,
         avatar: userData?.profile?.avatar,
     };
     const response = new ApiResponse(
@@ -101,8 +108,8 @@ const resetPassword = asyncHandler(async (req, res) => {
 });
 
 const requestUnlock = asyncHandler(async (req, res) => {
-    const { email } = req.body;
-    const result = await services.authService.requestUnlock(email, req);
+    const identifier = req.body.email || req.body.userName || req.body.identifier;
+    const result = await services.authService.requestUnlock(identifier, req);
     const response = new ApiResponse(
         httpStatus.OK,
         {
@@ -177,6 +184,169 @@ const verifySocialToken = asyncHandler(async (req, res) => {
         "Social login successful."
     );
     res.status(httpStatus.OK).json(response);
+});
+
+const initiateGoogleAuth = asyncHandler(async (req, res) => {
+    if (!config.google?.clientId) {
+        return res.redirect(resolveClientAppUrl(req, "?error=Google%20OAuth%20is%20not%20configured"));
+    }
+
+    const redirectUri = `${getBaseServerUrl(req)}/api/auth/google/callback`;
+    const stateObj = { from: req.query.from || "/", nonce: crypto.randomBytes(8).toString("hex") };
+    const state = Buffer.from(JSON.stringify(stateObj)).toString("base64url");
+
+    const googleAuthUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+    googleAuthUrl.searchParams.set("client_id", config.google.clientId);
+    googleAuthUrl.searchParams.set("redirect_uri", redirectUri);
+    googleAuthUrl.searchParams.set("response_type", "code");
+    googleAuthUrl.searchParams.set("scope", "openid email profile");
+    googleAuthUrl.searchParams.set("prompt", "select_account");
+    googleAuthUrl.searchParams.set("state", state);
+
+    res.redirect(googleAuthUrl.toString());
+});
+
+const handleGoogleCallback = asyncHandler(async (req, res) => {
+    const { code, error, error_description } = req.query;
+
+    if (error) {
+        return res.redirect(resolveClientAppUrl(req, `?error=${encodeURIComponent(error_description || error)}`));
+    }
+    if (!code) {
+        return res.redirect(resolveClientAppUrl(req, "?error=Authorization%20code%20missing%20from%20Google"));
+    }
+
+    try {
+        const redirectUri = `${getBaseServerUrl(req)}/api/auth/google/callback`;
+        const data = await services.authService.exchangeGoogleCode(code, redirectUri, req);
+        setAuthCookies(res, data);
+
+        const target = resolveClientAppUrl(
+            req,
+            `/oauth-callback?accessToken=${encodeURIComponent(data.accessToken)}&refreshToken=${encodeURIComponent(data.refreshToken)}`
+        );
+        res.redirect(target);
+    } catch (err) {
+        res.redirect(resolveClientAppUrl(req, `?error=${encodeURIComponent(err.message || "Google authentication failed")}`));
+    }
+});
+
+const initiateGithubAuth = asyncHandler(async (req, res) => {
+    if (!config.github?.clientId) {
+        return res.redirect(resolveClientAppUrl(req, "?error=GitHub%20OAuth%20is%20not%20configured"));
+    }
+
+    const redirectUri = `${getBaseServerUrl(req)}/api/auth/github/callback`;
+    const stateObj = { from: req.query.from || "/", nonce: crypto.randomBytes(8).toString("hex") };
+    const state = Buffer.from(JSON.stringify(stateObj)).toString("base64url");
+
+    const githubAuthUrl = new URL("https://github.com/login/oauth/authorize");
+    githubAuthUrl.searchParams.set("client_id", config.github.clientId);
+    githubAuthUrl.searchParams.set("redirect_uri", redirectUri);
+    githubAuthUrl.searchParams.set("scope", "read:user user:email");
+    githubAuthUrl.searchParams.set("state", state);
+
+    res.redirect(githubAuthUrl.toString());
+});
+
+const handleGithubCallback = asyncHandler(async (req, res) => {
+    const { code, error, error_description } = req.query;
+
+    if (error) {
+        return res.redirect(resolveClientAppUrl(req, `?error=${encodeURIComponent(error_description || error)}`));
+    }
+    if (!code) {
+        return res.redirect(resolveClientAppUrl(req, "?error=Authorization%20code%20missing%20from%20GitHub"));
+    }
+
+    try {
+        const redirectUri = `${getBaseServerUrl(req)}/api/auth/github/callback`;
+        const data = await services.authService.exchangeGithubCode(code, redirectUri, req);
+        setAuthCookies(res, data);
+
+        const target = resolveClientAppUrl(
+            req,
+            `/oauth-callback?accessToken=${encodeURIComponent(data.accessToken)}&refreshToken=${encodeURIComponent(data.refreshToken)}`
+        );
+        res.redirect(target);
+    } catch (err) {
+        res.redirect(resolveClientAppUrl(req, `?error=${encodeURIComponent(err.message || "GitHub authentication failed")}`));
+    }
+});
+
+const sendVerificationEmail = asyncHandler(async (req, res) => {
+    const user = req.user;
+    if (user.isEmailVerified) {
+        return res.status(httpStatus.OK).json(
+            new ApiResponse(httpStatus.OK, null, "Email is already verified.")
+        );
+    }
+
+    const result = await services.authService.sendVerificationEmail(user, req);
+    res.status(httpStatus.OK).json(
+        new ApiResponse(httpStatus.OK, result, "Verification email dispatched successfully.")
+    );
+});
+
+const verifyEmail = asyncHandler(async (req, res) => {
+    const token = req.query.token || req.body?.token;
+    const isBrowserGet = req.method === "GET" || Boolean(req.headers.accept?.includes("text/html"));
+
+    try {
+        const user = await services.authService.verifyEmailWithToken(token);
+        if (isBrowserGet) {
+            return res.redirect(resolveClientAppUrl(req, "?verified=true"));
+        }
+        res.status(httpStatus.OK).json(
+            new ApiResponse(
+                httpStatus.OK,
+                {
+                    user: {
+                        id: user._id,
+                        _id: user._id,
+                        email: user.email,
+                        isEmailVerified: user.isEmailVerified,
+                    },
+                },
+                "Email verified successfully."
+            )
+        );
+    } catch (err) {
+        if (isBrowserGet) {
+            return res.redirect(resolveClientAppUrl(req, `?verified=false&error=${encodeURIComponent(err.message)}`));
+        }
+        throw err;
+    }
+});
+
+const getMe = asyncHandler(async (req, res) => {
+    const user = await models.User.findById(req.user._id).populate("profile");
+    if (!user) {
+        throw new ApiError(httpStatus.NOT_FOUND, "User not found.");
+    }
+
+    res.status(httpStatus.OK).json(
+        new ApiResponse(
+            httpStatus.OK,
+            {
+                user: {
+                    id: user._id,
+                    _id: user._id,
+                    email: user.email,
+                    userName: user.userName,
+                    fullName: user.fullName,
+                    fullNameString: user.fullNameString,
+                    role: user.role,
+                    status: user.status,
+                    isEmailVerified: user.isEmailVerified,
+                    twoFactorEnabled: user.twoFactorEnabled,
+                    avatar: user.profile?.avatar || "",
+                    profile: user.profile || undefined,
+                },
+            },
+            "User profile retrieved successfully."
+        )
+    );
 });
 
 const changePassword = asyncHandler(async (req, res) => {
@@ -302,11 +472,19 @@ const authController = {
     forgotPassword,
     resetPassword,
     requestUnlock,
+    requestAccountUnlock: requestUnlock,
     unlockAccount,
     refreshToken,
     refreshTokens,
     verifySocialToken,
+    initiateGoogleAuth,
+    handleGoogleCallback,
+    initiateGithubAuth,
+    handleGithubCallback,
+    sendVerificationEmail,
+    verifyEmail,
     changePassword,
+    getMe,
     isAdmin,
     verifyUser,
     getUserDetails,

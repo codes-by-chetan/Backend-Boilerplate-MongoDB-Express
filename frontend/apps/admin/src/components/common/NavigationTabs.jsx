@@ -46,28 +46,30 @@ export function NavigationTabs({ token, liveStreamCount = 0 }) {
             <Link
               key={tab.id}
               to={tab.path}
-                    ? "border-primary text-primary bg-card/60 shadow-xs"
-                    : "border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/40"
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-t-lg text-xs font-semibold whitespace-nowrap transition-all border-b-2 select-none shrink-0 ${
+                isActive
+                  ? "border-primary text-primary bg-card/60 shadow-xs"
+                  : "border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/40"
+              }`}
+            >
+              <Icon className={`h-3.5 w-3.5 shrink-0 ${isActive ? "text-primary" : "text-muted-foreground"}`} />
+              <span className="shrink-0">{tab.label}</span>
+              {tab.count !== undefined && (
+                <span
+                  className={`text-[10px] px-1.5 py-0.2 rounded-full shrink-0 ${
+                    isActive ? "bg-primary/20 text-primary" : "bg-muted text-muted-foreground"
                   }`}
-          >
-            <Icon className={`h - 3.5 w - 3.5 shrink - 0 ${ isActive ? "text-primary" : "text-muted-foreground" } `} />
-            <span className="shrink-0">{tab.label}</span>
-            {tab.count !== undefined && (
-              <span
-            className = {`text-[10px] px-1.5 py-0.2 rounded-full shrink-0 ${isActive ? "bg-primary/20 text-primary" : "bg-muted text-muted-foreground"
-              }`
-          }
-              >
-            { tab.count }
-              </span>
-            )}
-      {tab.requiresAuth && !token && (
-              <Lock className="h-3 w-3 text-muted-foreground opacity-60 ml-0.5 shrink-0" />
-      )}
-    </Link>
-  );
-})}
-    </div >
+                >
+                  {tab.count}
+                </span>
+              )}
+              {tab.requiresAuth && !token && (
+                <Lock className="h-3 w-3 text-muted-foreground opacity-60 ml-0.5 shrink-0" />
+              )}
+            </Link>
+          );
+        })}
+      </div>
   );
 }
 

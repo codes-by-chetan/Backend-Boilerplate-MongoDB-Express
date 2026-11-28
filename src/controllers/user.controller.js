@@ -36,12 +36,33 @@ const getUserFullProfileById = asyncHandler(async (req, res) => {
     return res.status(httpStatus.OK).json(response);
 });
 
+const getMyFullProfile = asyncHandler(async (req, res) => {
+    req.params.userId = String(req.user._id);
+    const profileData = await services.userProfileService.viewOtherUserProfile(req);
+    const response = new ApiResponse(
+        httpStatus.OK,
+        profileData,
+        "Current user full profile fetched successfully."
+    );
+    return res.status(httpStatus.OK).json(response);
+});
+
 const updateUserAvatar = asyncHandler(async (req, res) => {
     const avatar = await services.userProfileService.updateAvatar(req);
     const response = new ApiResponse(
         httpStatus.OK,
         avatar,
         "User avatar updated successfully."
+    );
+    return res.status(httpStatus.OK).json(response);
+});
+
+const removeUserAvatar = asyncHandler(async (req, res) => {
+    const avatar = await services.userProfileService.removeAvatar(req.user._id);
+    const response = new ApiResponse(
+        httpStatus.OK,
+        avatar,
+        "User avatar removed successfully."
     );
     return res.status(httpStatus.OK).json(response);
 });
@@ -191,7 +212,9 @@ const userController = {
     getUserProfile,
     getUserFullProfile,
     getUserFullProfileById,
+    getMyFullProfile,
     updateUserAvatar,
+    removeUserAvatar,
     updateUserProfile,
     adminUnlockUser,
     getLockedUsers,

@@ -40,6 +40,7 @@ export const ensureAdminUser = async () => {
         if (userWithEmail) {
             userWithEmail.role = constants.UserRoles.ADMIN;
             userWithEmail.status = constants.UserStatus.Active;
+            userWithEmail.isEmailVerified = true;
             await userWithEmail.save();
             logger.logMessage(
                 "success",
@@ -59,6 +60,7 @@ export const ensureAdminUser = async () => {
             password: config.admin.password || "admin12345",
             role: constants.UserRoles.ADMIN,
             status: constants.UserStatus.Active,
+            isEmailVerified: true,
         });
 
         await newAdmin.save();

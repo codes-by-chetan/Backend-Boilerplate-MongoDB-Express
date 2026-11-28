@@ -5,6 +5,13 @@ import { Badge } from "../ui/badge";
 import { Card, CardHeader, CardTitle, CardContent } from "../ui/card";
 import { Dialog, DialogHeader, DialogTitle, DialogDescription } from "../ui/dialog";
 import { JsonViewer } from "../common/JsonViewer";
+import { ErrorDetailsCallout } from "../common/ErrorDetailsCallout";
+import {
+  IpHistoryPanel,
+  IpHistoryTriggerButton,
+  extractRequestClientIp,
+  useIpHistory,
+} from "../common/IpHistoryPanel";
 import {
   Play,
   Pause,
@@ -26,6 +33,8 @@ export function StreamView({
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [selectedRequest, setSelectedRequest] = useState(null);
+  const selectedClientIp = extractRequestClientIp(selectedRequest);
+  const ipHistory = useIpHistory(selectedClientIp);
 
   const filteredStream = useMemo(() => {
     return liveStream.filter((item) => {
@@ -102,8 +111,8 @@ export function StreamView({
             </span>
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <div className="relative flex-1 sm:w-64">
+          <div className="flex items-center gap-2 w-full sm:w-auto flex-wrap sm:flex-nowrap min-w-0">
+            <div className="relative flex-1 min-w-[140px] sm:w-64">
               <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
               <Input
                 placeholder="Filter path, method, IP..."
@@ -113,16 +122,15 @@ export function StreamView({
               />
             </div>
 
-            <div className="flex items-center gap-1 border border-border rounded-md p-0.5 bg-muted/30">
+            <div className="flex items-center gap-1 border border-border rounded-md p-0.5 bg-muted/30 shrink-0">
               {["all", "2xx", "4xx", "5xx"].map((s) => (
                 <button
                   key={s}
                   onClick={() => setStatusFilter(s)}
-                  className={`px-2 py-1 rounded text-[11px] font-medium transition-colors ${
-                    statusFilter === s
+                  className={`px-2 py-1 rounded text-[11px] font-medium transition-colors ${statusFilter === s
                       ? "bg-background text-foreground shadow-sm font-semibold"
                       : "text-muted-foreground hover:text-foreground"
-                  }`}
+                    }`}
                 >
                   {s.toUpperCase()}
                 </button>
@@ -156,27 +164,33 @@ export function StreamView({
                 <div
                   key={item._id || item.requestId || idx}
                   onClick={() => setSelectedRequest(item)}
-                  className="flex items-center justify-between p-3 px-4 hover:bg-muted/40 cursor-pointer transition-colors text-xs font-mono group"
+                  className="flex items-center justify-between p-2.5 sm:p-3 px-3 sm:px-4 hover:bg-muted/40 cursor-pointer transition-colors text-xs font-mono group min-w-0 gap-2"
                 >
-                  <div className="flex items-center gap-3 overflow-hidden">
-                    <Badge variant={getMethodVariant(item.method)}>
+                  <div className="flex items-center gap-2 overflow-hidden min-w-0 flex-1">
+                    <Badge variant={getMethodVariant(item.method)} className="shrink-0 text-[10px] px-1.5 py-0">
                       {item.method || "GET"}
                     </Badge>
-                    <Badge variant={getStatusVariant(item.statusCode)}>
+                    <Badge variant={getStatusVariant(item.statusCode)} className="shrink-0 text-[10px] px-1.5 py-0">
                       {item.statusCode || 200}
                     </Badge>
-                    <span className="font-semibold text-foreground truncate max-w-md">
+                    <span className="font-semibold text-foreground truncate min-w-0 flex-1">
                       {item.path || item.url || "/"}
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-4 text-muted-foreground shrink-0 text-[11px]">
-                    <span className="hidden md:inline font-mono">{item.ip || "127.0.0.1"}</span>
+                  <div className="flex items-center gap-2 sm:gap-4 text-muted-foreground shrink-0 text-[10px] sm:text-[11px]">
+                    <span className="hidden md:inline font-mono">{item.ip || "Unknown"}</span>
                     <span className="flex items-center gap-1 font-semibold text-foreground">
                       <Clock className="h-3 w-3 text-muted-foreground" />
-                      {item.responseTime ? `${Math.round(item.responseTime)}ms` : item.duration ? `${item.duration}ms` : "< 1ms"}
+                      {typeof item.durationMs === "number"
+                        ? `${Math.round(item.durationMs)}ms`
+                        : typeof item.responseTime === "number"
+                          ? `${Math.round(item.responseTime)}ms`
+                          : typeof item.duration === "number"
+                            ? `${Math.round(item.duration)}ms`
+                            : "< 1ms"}
                     </span>
-                    <span className="text-[10px]">
+                    <span className="text-[10px] hidden xs:inline">
                       {new Date(item.timestamp || Date.now()).toLocaleTimeString()}
                     </span>
                   </div>
@@ -191,12 +205,12 @@ export function StreamView({
       {selectedRequest && (
         <Dialog open={!!selectedRequest} onClose={() => setSelectedRequest(null)} className="max-w-3xl">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Badge variant={getMethodVariant(selectedRequest.method)}>
+            <DialogTitle className="flex items-center gap-2 flex-wrap min-w-0">
+              <Badge variant={getMethodVariant(selectedRequest.method)} className="shrink-0">
                 {selectedRequest.method}
               </Badge>
-              <span className="font-mono text-sm">{selectedRequest.path || selectedRequest.url}</span>
-              <Badge variant={getStatusVariant(selectedRequest.statusCode)}>
+              <span className="font-mono text-xs sm:text-sm break-all min-w-0 flex-1">{selectedRequest.path || selectedRequest.url}</span>
+              <Badge variant={getStatusVariant(selectedRequest.statusCode)} className="shrink-0">
                 {selectedRequest.statusCode}
               </Badge>
             </DialogTitle>
@@ -210,11 +224,19 @@ export function StreamView({
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
               <div className="p-2 rounded bg-muted/40 border border-border">
                 <span className="text-muted-foreground block text-[10px] uppercase font-bold">Duration</span>
-                <span className="font-mono font-semibold">{selectedRequest.responseTime || selectedRequest.duration || 0} ms</span>
+                <span className="font-mono font-semibold">{selectedRequest.durationMs ?? selectedRequest.responseTime ?? selectedRequest.duration ?? 0} ms</span>
               </div>
               <div className="p-2 rounded bg-muted/40 border border-border">
                 <span className="text-muted-foreground block text-[10px] uppercase font-bold">Client IP</span>
-                <span className="font-mono font-semibold">{selectedRequest.ip || "127.0.0.1"}</span>
+                <div className="flex items-center justify-between gap-1.5 mt-0.5 flex-wrap">
+                  <span className="font-mono font-semibold truncate">{selectedClientIp || "Unknown"}</span>
+                  <IpHistoryTriggerButton
+                    ip={selectedClientIp}
+                    open={ipHistory.open}
+                    loading={ipHistory.loading}
+                    onClick={ipHistory.toggle}
+                  />
+                </div>
               </div>
               <div className="p-2 rounded bg-muted/40 border border-border">
                 <span className="text-muted-foreground block text-[10px] uppercase font-bold">Status Code</span>
@@ -227,6 +249,23 @@ export function StreamView({
                 </span>
               </div>
             </div>
+
+            <IpHistoryPanel
+              history={ipHistory}
+              currentRequestId={selectedRequest._id}
+              onInspectLog={(doc) =>
+                setSelectedRequest({
+                  ...doc,
+                  method: doc.requestMethod || doc.method,
+                  path: doc.requestUrl || doc.url,
+                  statusCode: doc.responseStatus ?? doc.statusCode,
+                  ip: extractRequestClientIp(doc) || selectedClientIp,
+                  timestamp: doc.createdAt || doc.timestamp,
+                })
+              }
+            />
+
+            <ErrorDetailsCallout row={selectedRequest} />
 
             {/* Request Payload */}
             {selectedRequest.requestBody && (

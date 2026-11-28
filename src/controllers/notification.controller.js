@@ -63,12 +63,37 @@ const deleteNotification = asyncHandler(async (req, res) => {
     res.status(httpStatus.OK).json(response);
 });
 
+const dismissNotification = asyncHandler(async (req, res) => {
+    const updated = await services.notificationService.dismissNotification(
+        req.params.notificationId,
+        req.user._id
+    );
+    const response = new ApiResponse(
+        httpStatus.OK,
+        updated,
+        "Notification dismissed successfully."
+    );
+    res.status(httpStatus.OK).json(response);
+});
+
+const clearAllNotifications = asyncHandler(async (req, res) => {
+    await services.notificationService.clearAllNotifications(req.user._id);
+    const response = new ApiResponse(
+        httpStatus.OK,
+        null,
+        "All notifications cleared successfully."
+    );
+    res.status(httpStatus.OK).json(response);
+});
+
 const notificationController = {
     getUserNotifications,
     getUnreadCount,
     markNotificationAsRead,
     markAllNotificationsAsRead,
     deleteNotification,
+    dismissNotification,
+    clearAllNotifications,
 };
 
 export default notificationController;

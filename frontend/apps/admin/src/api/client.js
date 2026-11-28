@@ -311,6 +311,31 @@ export const api = {
     return data;
   },
 
+  verify2FALogin: async (tempToken, code) => {
+    const clientInfo = getBrowserClientInfo();
+    const res = await fetch("/api/auth/2fa/verify-login", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Client-Origin": clientInfo.clientOrigin,
+        "X-Client-Url": clientInfo.clientUrl,
+      },
+      credentials: "include",
+      body: JSON.stringify({ tempToken, code, ...clientInfo }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      const error = new Error(data?.message || "Invalid 2FA verification code");
+      error.status = res.status;
+      error.data = data?.data;
+      throw error;
+    }
+    if (data?.data?.user && data?.data?.user?.role !== "admin") {
+      throw new Error("Access denied. Only users with the Admin role can access this portal.");
+    }
+    return data;
+  },
+
   requestUnlock: async (email) => {
     const clientInfo = getBrowserClientInfo();
     const res = await fetch("/api/auth/request-unlock", {

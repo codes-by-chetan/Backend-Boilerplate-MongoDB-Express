@@ -61,11 +61,16 @@ const resetPassword = {
 };
 
 const requestUnlock = {
-    body: Joi.object().keys({
-        email: Joi.string().required().email(),
-        clientOrigin: Joi.string().optional(),
-        clientUrl: Joi.string().optional(),
-    }),
+    body: Joi.object()
+        .keys({
+            email: Joi.string().optional().email(),
+            userName: Joi.string().optional(),
+            identifier: Joi.string().optional(),
+            portal: Joi.string().optional(),
+            clientOrigin: Joi.string().optional(),
+            clientUrl: Joi.string().optional(),
+        })
+        .or("email", "userName", "identifier"),
 };
 
 const unlockAccount = {

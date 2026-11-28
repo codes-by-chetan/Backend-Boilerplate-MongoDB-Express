@@ -1,8 +1,12 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeAll } from "vitest";
 import request from "supertest";
 import app from "../../src/app.js";
+import connectDB from "../../src/db/index.js";
 
 describe("Layer 3: Brute-Force Lockout & Intrusion Detection", () => {
+    beforeAll(async () => {
+        await connectDB();
+    });
     it("should return HTTP 400 when invalid credentials format is supplied", async () => {
         const res = await request(app)
             .post("/api/auth/login")

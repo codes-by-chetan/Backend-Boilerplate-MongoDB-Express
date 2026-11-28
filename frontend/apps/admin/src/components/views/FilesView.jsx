@@ -135,12 +135,12 @@ export function FilesView() {
           </div>
 
           {/* Quick Date Opener */}
-          <div className="flex items-center gap-2 w-full lg:w-auto">
+          <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
             <Input
               type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="h-8 text-xs w-36"
+              className="h-8 text-xs flex-1 sm:w-36 min-w-[130px]"
             />
             <Button
               type="button"
@@ -174,9 +174,9 @@ export function FilesView() {
 
       {/* Files List Table */}
       <Card>
-        <CardHeader className="p-4 border-b border-border flex flex-row items-center justify-between">
+        <CardHeader className="p-3 sm:p-4 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <FileText className="h-4 w-4 text-primary" />
+            <FileText className="h-4 w-4 text-primary shrink-0" />
             <CardTitle className="text-sm font-semibold">Server HTML Daily Log Files</CardTitle>
           </div>
           <span className="text-xs text-muted-foreground">

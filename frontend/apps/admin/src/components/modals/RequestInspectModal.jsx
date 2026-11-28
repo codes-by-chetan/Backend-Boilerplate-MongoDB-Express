@@ -3,6 +3,13 @@ import { Dialog, DialogHeader, DialogTitle, DialogDescription } from "../ui/dial
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { JsonViewer } from "../common/JsonViewer";
+import { ErrorDetailsCallout } from "../common/ErrorDetailsCallout";
+import {
+  IpHistoryPanel,
+  IpHistoryTriggerButton,
+  extractRequestClientIp,
+  useIpHistory,
+} from "../common/IpHistoryPanel";
 import { KeyRound, Loader2 } from "lucide-react";
 import { getMethodVariant, getStatusVariant } from "../requests/DbRequestsTable";
 
@@ -12,8 +19,12 @@ export function RequestInspectModal({
   onClose,
   hasEncryptedFields,
   onOpenReasonModal,
+  onSelectRow,
   decrypting = false,
 }) {
+  const clientIp = extractRequestClientIp(selectedRow);
+  const ipHistory = useIpHistory(clientIp);
+
   if (!selectedRow) return null;
 
   const method = selectedRow.requestMethod || selectedRow.method || "GET";
@@ -22,16 +33,16 @@ export function RequestInspectModal({
   return (
     <Dialog open={isOpen} onClose={onClose} className="max-w-3xl">
       <DialogHeader>
-        <DialogTitle className="flex items-center gap-2">
-          <Badge variant={getMethodVariant(method)}>
+        <DialogTitle className="flex items-center gap-2 flex-wrap min-w-0">
+          <Badge variant={getMethodVariant(method)} className="shrink-0">
             {method}
           </Badge>
-          <span className="font-mono text-sm">{selectedRow.requestUrl || selectedRow.url}</span>
-          <Badge variant={getStatusVariant(status)}>
+          <span className="font-mono text-xs sm:text-sm break-all min-w-0 flex-1">{selectedRow.requestUrl || selectedRow.url}</span>
+          <Badge variant={getStatusVariant(status)} className="shrink-0">
             {status}
           </Badge>
         </DialogTitle>
-        <DialogDescription>
+        <DialogDescription className="break-all text-xs">
           Database record ID: {selectedRow._id} | Recorded at {new Date(selectedRow.createdAt || selectedRow.timestamp).toLocaleString()}
         </DialogDescription>
         {hasEncryptedFields && hasEncryptedFields(selectedRow) && (
@@ -62,9 +73,15 @@ export function RequestInspectModal({
           </div>
           <div className="p-2 rounded bg-muted/40 border border-border">
             <span className="text-muted-foreground block text-[10px] uppercase font-bold">Client IP</span>
-            <span className="font-mono font-semibold">
-              {typeof selectedRow.ipAddress === "object" ? selectedRow.ipAddress?.clientIp || "127.0.0.1" : selectedRow.ipAddress || "127.0.0.1"}
-            </span>
+            <div className="flex items-center justify-between gap-1.5 mt-0.5 flex-wrap">
+              <span className="font-mono font-semibold truncate">{clientIp || "Unknown"}</span>
+              <IpHistoryTriggerButton
+                ip={clientIp}
+                open={ipHistory.open}
+                loading={ipHistory.loading}
+                onClick={ipHistory.toggle}
+              />
+            </div>
           </div>
           <div className="p-2 rounded bg-muted/40 border border-border">
             <span className="text-muted-foreground block text-[10px] uppercase font-bold">User</span>
@@ -80,11 +97,13 @@ export function RequestInspectModal({
           </div>
         </div>
 
-        {selectedRow.errors && (
-          <div className="p-3 rounded-lg border border-destructive/30 bg-destructive/10 text-destructive text-xs font-mono">
-            <strong>Error: </strong> {selectedRow.errors}
-          </div>
-        )}
+        <IpHistoryPanel
+          history={ipHistory}
+          currentRequestId={selectedRow._id}
+          onInspectLog={onSelectRow}
+        />
+
+        <ErrorDetailsCallout row={selectedRow} />
 
         {selectedRow.requestBody && (
           <JsonViewer data={selectedRow.requestBody} title="Request Body Payload" />

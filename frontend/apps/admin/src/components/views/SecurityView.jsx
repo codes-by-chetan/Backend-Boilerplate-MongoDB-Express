@@ -62,7 +62,7 @@ export function SecurityView() {
       await api.adminUnlockUser(userId);
       setSuccessMsg(`Account for "${userEmail}" has been unlocked successfully!`);
       // Optimistically update list
-      setLockedUsers((prev) => prev.filter((u) => u._id !== userId));
+      setLockedUsers((prev) => prev.filter((u) => (u._id || u.id) !== userId));
       setTimeout(() => setSuccessMsg(""), 4000);
     } catch (err) {
       setError(err.message || "Failed to unlock user account");
@@ -257,31 +257,32 @@ export function SecurityView() {
 
           <div className="space-y-3">
             {filteredUsers.map((user) => {
+              const uid = user._id || user.id;
               const fullName = `${user.fullName?.firstName || ""} ${user.fullName?.lastName || ""}`.trim() || user.userName || "User";
-              const isUnlocking = unlockingId === user._id;
+              const isUnlocking = unlockingId === uid;
 
               return (
                 <div
-                  key={user._id}
-                  className="p-4 rounded-xl border border-red-500/20 bg-card/70 hover:border-red-500/40 transition-all space-y-3"
+                  key={uid}
+                  className="p-4 rounded-xl border border-red-500/20 bg-card/70 hover:border-red-500/40 transition-all space-y-3 min-w-0"
                 >
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                    <div className="flex items-start gap-3">
+                    <div className="flex items-start gap-3 min-w-0">
                       <div className="h-9 w-9 rounded-lg bg-red-500/10 text-red-400 border border-red-500/20 flex items-center justify-center font-bold text-sm shrink-0">
                         {fullName.charAt(0).toUpperCase()}
                       </div>
-                      <div className="space-y-0.5">
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-sm text-foreground">{fullName}</span>
-                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-muted text-muted-foreground font-mono">
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-semibold text-sm text-foreground truncate">{fullName}</span>
+                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-muted text-muted-foreground font-mono shrink-0">
                             {user.role || "USER"}
                           </span>
-                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-500/15 text-red-400 border border-red-500/30 font-semibold flex items-center gap-1">
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-500/15 text-red-400 border border-red-500/30 font-semibold flex items-center gap-1 shrink-0">
                             <Lock className="h-2.5 w-2.5" />
                             <span>{user.failedLoginAttempts || 3} / 3 Strikes</span>
                           </span>
                         </div>
-                        <div className="text-xs text-muted-foreground font-mono">{user.email}</div>
+                        <div className="text-xs text-muted-foreground font-mono truncate">{user.email}</div>
                       </div>
                     </div>
 
@@ -291,7 +292,7 @@ export function SecurityView() {
                         size="sm"
                         variant="outline"
                         disabled={isUnlocking}
-                        onClick={() => handleAdminUnlock(user._id, user.email)}
+                        onClick={() => handleAdminUnlock(uid, user.email)}
                         className="text-xs h-8 border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/20 gap-1.5 font-medium"
                       >
                         {isUnlocking ? (

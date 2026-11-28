@@ -19,12 +19,12 @@ export function UserFilters({
   return (
     <div className="space-y-3">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="h-7 w-7 rounded-md bg-primary/10 text-primary flex items-center justify-center">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="h-7 w-7 rounded-md bg-primary/10 text-primary flex items-center justify-center shrink-0">
             <Users className="h-4 w-4" />
           </div>
-          <div>
-            <CardTitle className="text-base font-bold">User Directory & Role Access</CardTitle>
+          <div className="min-w-0">
+            <CardTitle className="text-base font-bold truncate">User Directory & Role Access</CardTitle>
             <p className="text-xs text-muted-foreground">
               Manage accounts, elevate or revoke user privileges, and terminate remote sessions.
             </p>

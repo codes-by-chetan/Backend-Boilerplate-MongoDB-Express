@@ -24,6 +24,7 @@ router.post(
     ]),
     controllers.userController.updateUserAvatar
 );
+router.delete("/avatar", controllers.userController.removeUserAvatar);
 
 // Account Support & Admin Unlock routes (Protected by Admin privilege)
 router.get(

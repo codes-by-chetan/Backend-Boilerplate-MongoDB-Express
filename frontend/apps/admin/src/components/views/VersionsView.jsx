@@ -103,9 +103,9 @@ export function VersionsView() {
   return (
     <div className="space-y-4">
       {/* Model Selector & Filter Controls */}
-      <Card className="p-4">
-        <form onSubmit={handleSearchSubmit} className="flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+      <Card className="p-3 sm:p-4">
+        <form onSubmit={handleSearchSubmit} className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-1.5">
               <Layers className="h-4 w-4 text-primary" />
               <span className="text-xs font-semibold">Model:</span>
@@ -144,11 +144,10 @@ export function VersionsView() {
                   key={st}
                   type="button"
                   onClick={() => setStatusFilter(st)}
-                  className={`px-2 py-1 rounded text-[11px] font-medium transition-colors ${
-                    statusFilter === st
+                  className={`px-2 py-1 rounded text-[11px] font-medium transition-colors ${statusFilter === st
                       ? "bg-background text-foreground shadow-sm font-semibold"
                       : "text-muted-foreground hover:text-foreground"
-                  }`}
+                    }`}
                 >
                   {st.toUpperCase()}
                 </button>
@@ -156,7 +155,7 @@ export function VersionsView() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="flex items-center gap-2 w-full lg:w-auto">
             <div className="relative flex-1 sm:w-64">
               <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
               <Input
@@ -182,10 +181,10 @@ export function VersionsView() {
 
       {/* Document History Cards */}
       <Card>
-        <CardHeader className="p-4 border-b border-border flex flex-row items-center justify-between">
+        <CardHeader className="p-3 sm:p-4 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <GitBranch className="h-4 w-4 text-primary" />
-            <CardTitle className="text-sm font-semibold">
+            <GitBranch className="h-4 w-4 text-primary shrink-0" />
+            <CardTitle className="text-sm font-semibold truncate">
               Tracked Documents in {selectedModel || "Collection"}
             </CardTitle>
           </div>
@@ -214,35 +213,35 @@ export function VersionsView() {
                 return (
                   <div
                     key={docId || idx}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between p-4 hover:bg-muted/40 transition-colors gap-3"
+                    className="flex flex-col sm:flex-row sm:items-center justify-between p-4 hover:bg-muted/40 transition-colors gap-3 min-w-0"
                   >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-foreground">{title}</span>
-                        <Badge variant={isDeleted ? "destructive" : "success"} className="text-[10px]">
+                    <div className="space-y-1 min-w-0 flex-1">
+                      <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                        <span className="text-xs font-bold text-foreground truncate max-w-full block" title={title}>{title}</span>
+                        <Badge variant={isDeleted ? "destructive" : "success"} className="text-[10px] shrink-0">
                           {isDeleted ? "DELETED" : "ACTIVE"}
                         </Badge>
-                        <Badge variant="get" className="text-[10px]">
+                        <Badge variant="get" className="text-[10px] shrink-0">
                           v{version}
                         </Badge>
                       </div>
-                      <div className="flex items-center gap-3 text-[11px] text-muted-foreground font-mono">
-                        <span>ID: {docId}</span>
+                      <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-[11px] text-muted-foreground font-mono min-w-0">
+                        <span className="truncate max-w-[200px] sm:max-w-xs">ID: {docId}</span>
                         {doc.updatedAt && (
-                          <span className="flex items-center gap-1">
+                          <span className="flex items-center gap-1 shrink-0">
                             <Clock className="h-3 w-3" />
                             {new Date(doc.updatedAt).toLocaleString()}
                           </span>
                         )}
                         {doc.summary && (
-                          <span className="text-muted-foreground/80 italic">
+                          <span className="text-muted-foreground/80 italic truncate max-w-full">
                             ({doc.summary})
                           </span>
                         )}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 self-end sm:self-auto">
+                    <div className="flex flex-wrap items-center gap-1.5 self-start sm:self-auto">
                       <Button
                         variant="outline"
                         size="sm"

@@ -184,20 +184,26 @@ export const sanitizeForDiff = (doc) => {
  * @param {Object} oldDoc
  * @param {Object} newDoc
  * @param {string} [prefix=""]
+ * @param {Set<string>|string[]|null} [extraIgnoredFields=null]
  * @returns {{ changes: Array, addedCount: number, modifiedCount: number, deletedCount: number, totalChanges: number, summary: string }}
  */
-export const calculateObjectDiff = (oldDoc, newDoc, prefix = "") => {
+export const calculateObjectDiff = (oldDoc, newDoc, prefix = "", extraIgnoredFields = null) => {
     const normOld = normalizeValue(oldDoc) || {};
     const normNew = normalizeValue(newDoc) || {};
+    const extraSet = extraIgnoredFields
+        ? extraIgnoredFields instanceof Set
+            ? extraIgnoredFields
+            : new Set(extraIgnoredFields)
+        : null;
 
     const changes = [];
 
     const allKeys = new Set([...Object.keys(normOld), ...Object.keys(normNew)]);
 
     for (const key of allKeys) {
-        if (IGNORED_FIELDS.has(key) || key === "_id") continue;
-
         const path = prefix ? `${prefix}.${key}` : key;
+        if (IGNORED_FIELDS.has(key) || key === "_id" || extraSet?.has(key) || extraSet?.has(path)) continue;
+
         const isSensitive = isSensitiveKey(key);
 
         const hasOld = Object.prototype.hasOwnProperty.call(normOld, key);
@@ -234,7 +240,7 @@ export const calculateObjectDiff = (oldDoc, newDoc, prefix = "") => {
         if (hasOld && hasNew) {
             // Nested object comparison
             if (isPlainObject(rawOldVal) && isPlainObject(rawNewVal)) {
-                const nestedDiff = calculateObjectDiff(rawOldVal, rawNewVal, path);
+                const nestedDiff = calculateObjectDiff(rawOldVal, rawNewVal, path, extraSet);
                 changes.push(...nestedDiff.changes);
             } else if (!isDeepEqual(rawOldVal, rawNewVal)) {
                 changes.push({

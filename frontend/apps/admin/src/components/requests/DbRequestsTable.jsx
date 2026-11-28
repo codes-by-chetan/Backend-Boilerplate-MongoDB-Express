@@ -78,7 +78,7 @@ export function DbRequestsTable({
                         {status}
                       </Badge>
                     </td>
-                    <td className="py-2 px-4 font-semibold text-foreground max-w-xs truncate">
+                    <td className="py-2 px-4 font-semibold text-foreground max-w-md xl:max-w-xl truncate" title={url}>
                       {url}
                     </td>
                     <td className="py-2 px-4 whitespace-nowrap text-muted-foreground">

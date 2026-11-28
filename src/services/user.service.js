@@ -235,10 +235,12 @@ const getLockedUsers = async () => {
     const lockedUsers = await models.User.find({
         lockUntil: { $gt: new Date() },
         deleted: { $ne: true },
-    }).select("fullName email userName failedLoginAttempts lockUntil lastFailedLoginAt lastFailedLoginIp");
+    }).select("fullName email userName role failedLoginAttempts lockUntil lastFailedLoginAt lastFailedLoginIp");
 
     return lockedUsers.map((u) => ({
         id: u._id,
+        _id: u._id,
+        role: u.role,
         fullName: u.fullName,
         fullNameString: u.fullNameString,
         email: u.email,
@@ -274,7 +276,8 @@ const queryUsers = async (filter = {}, options = {}) => {
     }
 
     if (filter.search) {
-        const searchRegex = { $regex: filter.search.trim(), $options: "i" };
+        const escaped = String(filter.search).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const searchRegex = { $regex: escaped, $options: "i" };
         mongoFilter.$or = [
             { email: searchRegex },
             { userName: searchRegex },
@@ -342,6 +345,7 @@ const queryUsers = async (filter = {}, options = {}) => {
         contactNumber: u.contactNumber,
         role: u.role,
         status: u.status,
+        isEmailVerified: Boolean(u.isEmailVerified),
         isLocked: Boolean(u.lockUntil && new Date(u.lockUntil).getTime() > Date.now()),
         failedLoginAttempts: u.failedLoginAttempts || 0,
         lockUntil: u.lockUntil,

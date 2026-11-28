@@ -91,6 +91,7 @@ connectDB()
                 credentials: true,
             },
         });
+        global.io = io;
 
         // Initialize socket logic
         initializeSocket(io);

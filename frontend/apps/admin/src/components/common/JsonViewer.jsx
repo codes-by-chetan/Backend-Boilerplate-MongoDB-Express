@@ -27,8 +27,8 @@ function JsonNode({ name, value, isLast, depth = 0, isExpandedGlobal }) {
     }
 
     return (
-      <div className="pl-4 py-0.5 font-mono text-[11px] leading-relaxed">
-        {name && <span className="text-sky-600 dark:text-sky-400 font-medium">"{name}": </span>}
+      <div className="pl-4 py-0.5 font-mono text-[11px] leading-relaxed break-all">
+        {name && <span className="text-sky-600 dark:text-sky-400 font-medium shrink-0">"{name}": </span>}
         <span className={colorClass}>{formattedVal}</span>
         {!isLast && <span className="text-muted-foreground">,</span>}
       </div>
@@ -96,12 +96,12 @@ export function JsonViewer({ data, title }) {
   }
 
   return (
-    <div className="rounded-lg border border-border bg-muted/20 overflow-hidden text-xs">
-      <div className="flex items-center justify-between px-3 py-1.5 border-b border-border bg-muted/40">
-        <span className="font-mono text-[11px] font-semibold text-muted-foreground">
+    <div className="rounded-lg border border-border bg-muted/20 overflow-hidden text-xs min-w-0 max-w-full">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 px-3 py-1.5 border-b border-border bg-muted/40 min-w-0">
+        <span className="font-mono text-[11px] font-semibold text-muted-foreground truncate min-w-0">
           {title || "JSON Data"}
         </span>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 flex-wrap shrink-0">
           <Button
             variant="ghost"
             size="sm"
@@ -129,7 +129,7 @@ export function JsonViewer({ data, title }) {
           </Button>
         </div>
       </div>
-      <div className="p-3 max-h-96 overflow-auto">
+      <div className="p-3 max-h-96 overflow-auto" style={{ WebkitOverflowScrolling: "touch" }}>
         <JsonNode value={data} isLast={true} depth={0} isExpandedGlobal={expandAll} />
       </div>
     </div>

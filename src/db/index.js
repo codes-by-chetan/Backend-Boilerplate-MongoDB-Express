@@ -5,6 +5,9 @@ import logger from "../config/logger.config.js";
 
 const connectDB = async () => {
     try {
+        if (mongoose.connection.readyState === 1) {
+            return mongoose.connection;
+        }
         const dbName = constants.DB_CONSTANTS.DB_NAME;
         const baseUri = config.mongoose.url;
         const uri = baseUri.endsWith("/") ? `${baseUri}${dbName}` : `${baseUri}/${dbName}`;

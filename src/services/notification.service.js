@@ -2,7 +2,6 @@ import models from "../models/index.js";
 import ApiError from "../utils/ApiError.js";
 import httpStatus from "http-status";
 import { sendNotification } from "../sockets/socket.js";
-import { io } from "../index.js";
 import logger from "../config/logger.config.js";
 
 /**
@@ -16,7 +15,7 @@ import logger from "../config/logger.config.js";
  * @param {string} [options.type="info"] - Notification type (info|warning|success|error|system|alert)
  * @param {string} [options.actionUrl] - Deep link / URL
  * @param {Object} [options.data] - Additional metadata payload
- * @returns {Promise<Object>} Created notification document
+ * @returns {Promise<Object|null>} Created notification document
  */
 const createNotification = async ({
     recipient,
@@ -27,6 +26,23 @@ const createNotification = async ({
     actionUrl,
     data,
 }) => {
+    // Do not send self-notifications
+    if (sender && recipient && String(sender) === String(recipient)) {
+        return null;
+    }
+
+    // Debounce duplicate notifications of the same type within 60s
+    if (sender && recipient && type) {
+        const recent = await models.Notification.findOne({
+            recipient,
+            sender,
+            type,
+            message,
+            createdAt: { $gte: new Date(Date.now() - 60000) },
+        }).lean();
+        if (recent) return recent;
+    }
+
     const notification = new models.Notification({
         recipient,
         sender,
@@ -40,13 +56,17 @@ const createNotification = async ({
     await notification.save();
 
     if (sender) {
-        await notification.populate("sender", "fullName fullNameString email");
+        await notification.populate({
+            path: "sender",
+            select: "fullName userName email profile",
+            populate: { path: "profile", select: "avatar displayName" },
+        });
     }
 
     // Attempt real-time socket delivery if socket.io is initialized
     try {
-        if (io) {
-            await sendNotification(io, recipient, [notification]);
+        if (global.io) {
+            await sendNotification(global.io, recipient, [notification]);
         }
     } catch (err) {
         logger.logMessage("warn", `Socket notification delivery failed: ${err.message}`, "SOCKET");
@@ -130,6 +150,30 @@ const deleteNotification = async (notificationId, recipientId) => {
     return result;
 };
 
+/**
+ * Dismisses a notification.
+ */
+const dismissNotification = async (notificationId, recipientId) => {
+    const notification = await models.Notification.findOne({
+        _id: notificationId,
+        recipient: recipientId,
+    });
+    if (!notification) {
+        throw new ApiError(httpStatus.NOT_FOUND, "Notification not found.");
+    }
+    return notification.markAsDismissed();
+};
+
+/**
+ * Clears/dismisses all notifications for a recipient.
+ */
+const clearAllNotifications = async (recipientId) => {
+    return models.Notification.updateMany(
+        { recipient: recipientId },
+        { isActive: false, status: "Dismissed" }
+    );
+};
+
 const notificationService = {
     createNotification,
     getNotificationsByRecipient,
@@ -137,6 +181,8 @@ const notificationService = {
     markAllAsRead,
     getUnreadCount,
     deleteNotification,
+    dismissNotification,
+    clearAllNotifications,
 };
 
 export default notificationService;

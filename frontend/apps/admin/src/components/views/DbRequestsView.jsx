@@ -251,6 +251,7 @@ export function DbRequestsView() {
         selectedRow={selectedRow}
         hasEncryptedFields={hasEncryptedFields}
         onOpenReasonModal={handleOpenReasonModal}
+        onSelectRow={(row) => setSelectedRow(row)}
         decrypting={decrypting}
       />
 

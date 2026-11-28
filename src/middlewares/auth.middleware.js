@@ -61,6 +61,29 @@ const authMiddleware = asyncHandler(async (req, res, next) => {
         expiresAt: session.expiresAt,
     };
 
+    // Enforce email verification for non-admin users when enabled (exempt verification/session endpoints)
+    const reqUrl = req.originalUrl || req.url || "";
+    const isExemptUrl =
+        reqUrl.includes("/auth/send-verification-email") ||
+        reqUrl.includes("/auth/verify-email") ||
+        reqUrl.includes("/auth/logout") ||
+        reqUrl.includes("/auth/me") ||
+        reqUrl.includes("/auth/refresh-user");
+
+    if (
+        config.security?.requireEmailVerification &&
+        !isExemptUrl &&
+        user.role !== constants.UserRoles.ADMIN &&
+        !user.isEmailVerified
+    ) {
+        const err = new ApiError(
+            httpStatus.FORBIDDEN,
+            "Please verify your account first. An email verification link has been sent to your email address.",
+            "EMAIL_NOT_VERIFIED"
+        );
+        throw err;
+    }
+
     next();
 });
 
@@ -79,6 +102,46 @@ export const authorize = (...allowedRoles) => (req, res, next) => {
 
     next();
 };
+
+/**
+ * Optional authentication middleware: populates req.user and req.session if a valid active session token is present.
+ */
+export const optionalAuth = asyncHandler(async (req, res, next) => {
+    const authHeader = req.headers["authorization"];
+    const bearerToken = authHeader && authHeader.startsWith("Bearer ")
+        ? authHeader.split(" ")[1]
+        : (authHeader && authHeader.split(" ")[1]);
+    const token = req.cookies?.accessToken || bearerToken;
+
+    if (!token) {
+        return next();
+    }
+
+    try {
+        const decoded = jwt.verify(token, config.jwt.secret);
+        const user = await models.User.findById(decoded?.id);
+        if (user && user.status !== constants.UserStatus.Inactive && !user.deleted) {
+            const session = user.sessions?.find(
+                (s) => s.tokenId === decoded.jti && s.isActive && s.expiresAt > new Date()
+            );
+            if (session) {
+                req.user = user;
+                req.session = {
+                    tokenId: session.tokenId,
+                    keyId: session.keyId,
+                    deviceInfo: session.deviceInfo,
+                    ipAddress: session.ipAddress,
+                    loginAt: session.loginAt,
+                    expiresAt: session.expiresAt,
+                };
+            }
+        }
+    } catch (_) {
+        // Continue as anonymous
+    }
+
+    next();
+});
 
 export { authMiddleware };
 export default authMiddleware;

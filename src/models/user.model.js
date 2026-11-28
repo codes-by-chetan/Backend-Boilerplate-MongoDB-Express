@@ -111,7 +111,7 @@ const userSchema = new mongoose.Schema(
         },
         oauthProvider: {
             type: String,
-            enum: ["google", "facebook", "twitter"],
+            enum: ["google", "facebook", "twitter", "github"],
             required: false,
         },
         oauthId: {
@@ -183,6 +183,22 @@ const userSchema = new mongoose.Schema(
             default: null,
         },
         lastPasswordResetEmailSentAt: {
+            type: Date,
+            default: null,
+        },
+
+        // Email Verification
+        isEmailVerified: {
+            type: Boolean,
+            default: false,
+            index: true,
+        },
+        emailVerificationToken: {
+            type: String,
+            default: null,
+            index: true,
+        },
+        emailVerificationTokenExpiresAt: {
             type: Date,
             default: null,
         },
@@ -331,6 +347,14 @@ userSchema.methods.generateAuthTokens = async function (req) {
         isActive: true,
     };
 
+    // Prune expired or inactive sessions before pushing the new session
+    const now = new Date();
+    if (Array.isArray(this.sessions) && this.sessions.length > 0) {
+        this.sessions = this.sessions.filter(
+            (s) => s.isActive && s.expiresAt && new Date(s.expiresAt) > now
+        );
+    }
+
     this.sessions.push(session);
     await this.save();
 
@@ -379,7 +403,7 @@ userSchema.statics.verifyRefreshToken = async function (refreshToken) {
 
     // Find the matching active session
     const session = user.sessions.find(
-        (s) => (s.tokenId === decoded.jti || s.refreshToken === refreshToken) && s.isActive && s.expiresAt > new Date()
+        (s) => s.tokenId === decoded.jti && s.isActive && s.expiresAt > new Date()
     );
 
     if (!session) {
@@ -420,15 +444,7 @@ userSchema.statics.getActiveSessions = async function (userId) {
     );
 };
 
-// Clean up expired sessions
-userSchema.pre(/^find/, async function () {
-    if (this.getQuery()._id) {
-        await this.model.updateOne(
-            { _id: this.getQuery()._id },
-            { $pull: { sessions: { expiresAt: { $lt: new Date() } } } }
-        );
-    }
-});
+// Expired sessions are pruned during token issuance in generateAuthTokens.
 
 // Pre-save hook for registration token
 userSchema.pre("save", function () {
@@ -464,6 +480,21 @@ userSchema.pre("save", function () {
 
 userSchema.plugin(plugins.versioning, {
     excludeFieldsOnRollback: ["password", "registrationToken"],
+    ignoreDiffFields: [
+        "sessions",
+        "failedLoginAttempts",
+        "lockUntil",
+        "lastFailedLoginAt",
+        "lastFailedLoginIp",
+        "unlockAccountToken",
+        "unlockAccountTokenExpiresAt",
+        "lastUnlockEmailSentAt",
+        "emailVerificationToken",
+        "emailVerificationTokenExpiresAt",
+        "passwordResetToken",
+        "passwordResetTokenExpiresAt",
+        "lastPasswordResetEmailSentAt",
+    ],
 });
 
 const User = mongoose.model("User", userSchema);

@@ -89,9 +89,9 @@ export function DbAuditsView() {
 
       {/* Audits Table */}
       <Card>
-        <CardHeader className="p-4 border-b border-border flex flex-row items-center justify-between">
+        <CardHeader className="p-3 sm:p-4 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-primary" />
+            <ShieldCheck className="h-4 w-4 text-primary shrink-0" />
             <CardTitle className="text-sm font-semibold">MongoDB Mutation Audit Trail</CardTitle>
           </div>
           <span className="text-xs text-muted-foreground">

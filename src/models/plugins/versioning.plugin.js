@@ -21,8 +21,14 @@ const toPlainDoc = (doc) => {
  * @param {import("mongoose").Schema} schema
  * @param {Object} [options]
  * @param {string} [options.collectionName]
+ * @param {string[]} [options.ignoreDiffFields]
  */
 const versioningPlugin = (schema, options = {}) => {
+    const extraIgnored =
+        Array.isArray(options.ignoreDiffFields) && options.ignoreDiffFields.length > 0
+            ? new Set(options.ignoreDiffFields)
+            : null;
+    const baseIgnored = new Set(["__v", "updatedAt"]);
     // 1. Hook post("init"): Cache initial clean state when document is loaded from MongoDB
     schema.post("init", function () {
         try {
@@ -74,6 +80,17 @@ const versioningPlugin = (schema, options = {}) => {
                 origin: context.origin || null,
             });
         } else if (this.isModified()) {
+            if (extraIgnored) {
+                const modified = this.modifiedPaths();
+                const hasTrackedChange = modified.some((p) => {
+                    const top = p.split(".")[0];
+                    return !baseIgnored.has(top) && !extraIgnored.has(top) && !extraIgnored.has(p);
+                });
+                if (!hasTrackedChange) {
+                    return;
+                }
+            }
+
             // Fetch baseline state
             let baseState = this._original;
             if (!baseState) {
@@ -82,7 +99,7 @@ const versioningPlugin = (schema, options = {}) => {
             }
 
             const currentDoc = toPlainDoc(this);
-            const diff = calculateObjectDiff(baseState, currentDoc);
+            const diff = calculateObjectDiff(baseState, currentDoc, "", extraIgnored);
 
             // If no actual user fields changed, avoid wasteful empty commit
             if (diff.totalChanges === 0) {

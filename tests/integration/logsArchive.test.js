@@ -6,11 +6,13 @@ import models from "../../src/models/index.js";
 import jwt from "jsonwebtoken";
 import config from "../../src/config/env.config.js";
 import constants from "../../src/constants/index.js";
+import connectDB from "../../src/db/index.js";
 
 describe("Log Archive & Data Retention API Integration", () => {
     let adminToken;
 
     beforeAll(async () => {
+        await connectDB();
         // Find or bootstrap admin user
         let adminUser = await models.User.findOne({ role: constants.UserRoles.ADMIN });
         if (!adminUser) {
