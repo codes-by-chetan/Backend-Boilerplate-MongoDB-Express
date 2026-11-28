@@ -58,10 +58,29 @@
     @apply border-border;
   }
 
+  html {
+    overflow-x: hidden;
+    max-width: 100%;
+    -webkit-text-size-adjust: 100%;
+  }
+
   body {
     @apply bg-background text-foreground;
     font-feature-settings: "rlig" 1, "calt" 1;
     min-height: 100vh;
+    overflow-x: hidden;
+    max-width: 100%;
+    width: 100%;
+  }
+
+  pre {
+    max-width: 100%;
+  }
+
+  .overflow-x-auto,
+  .overflow-y-auto,
+  .overflow-auto {
+    -webkit-overflow-scrolling: touch;
   }
 }
 
@@ -87,6 +106,8 @@
 /* Syntax styling for raw server HTML logs - Light & Dark theme responsive */
 .log-html-output {
   color: #1e293b;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 .dark .log-html-output {
   color: #f8fafc;
@@ -97,6 +118,9 @@
   margin: 2px 0;
   padding: 2px 0;
   border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 .dark .log-html-output .log-line {
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
@@ -154,5 +178,13 @@
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid transparent;
   color: #f1f5f9;
+}
+
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
 }
 

@@ -1,5 +1,6 @@
 import config from "../config/env.config.js";
 import ApiResponse from "../utils/ApiResponse.js";
+import getIpDetails from "../utils/getIpDetails.js";
 
 /**
  * Enterprise Sliding-Window Rate Limiter & IP Throttler
@@ -16,17 +17,12 @@ class AuthRateLimiter {
     }
 
     /**
-     * Resolves real client IP across reverse proxies and load balancers.
+     * Resolves verified client IP using Express trust proxy evaluation.
      */
-    getClientIp(req) {
-        return (
-            req.headers["x-forwarded-for"]?.split(",")[0]?.trim() ||
-            req.headers["x-real-ip"] ||
-            req.headers["x-client-ip"] ||
-            req.socket?.remoteAddress ||
-            req.ip ||
-            "unknown_ip"
-        );
+    getClientIp(reqOrIp) {
+        if (!reqOrIp) return "unknown_ip";
+        if (typeof reqOrIp === "string") return reqOrIp;
+        return getIpDetails(reqOrIp).clientIp || reqOrIp.ip || reqOrIp.socket?.remoteAddress || "unknown_ip";
     }
 
     /**
@@ -44,22 +40,30 @@ class AuthRateLimiter {
         }
 
         for (const [ip, record] of this.ipFailedAttempts.entries()) {
-            if (record.blockUntil && record.blockUntil < now) {
+            if (
+                (!record.blockUntil && now - record.firstFailedAt > 15 * 60 * 1000) ||
+                (record.blockUntil && record.blockUntil < now)
+            ) {
                 this.ipFailedAttempts.delete(ip);
             }
         }
     }
 
     /**
-     * Registers a failed authentication attempt against an IP for penalty escalation.
+     * Registers a failed authentication attempt against an IP (or request) for penalty escalation.
      */
-    recordFailedAttempt(ip, penaltyThreshold = 5, penaltyDurationMs = 15 * 60 * 1000) {
+    recordFailedAttempt(reqOrIp, penaltyThreshold = 5, penaltyDurationMs = 15 * 60 * 1000) {
+        const ip = this.getClientIp(reqOrIp);
         const now = Date.now();
-        const record = this.ipFailedAttempts.get(ip) || { count: 0, firstFailedAt: now };
-        record.count += 1;
+        let record = this.ipFailedAttempts.get(ip);
 
-        if (record.count >= penaltyThreshold) {
-            record.blockUntil = now + penaltyDurationMs;
+        if (!record || now - record.firstFailedAt > penaltyDurationMs) {
+            record = { count: 1, firstFailedAt: now, blockUntil: null };
+        } else {
+            record.count += 1;
+            if (record.count >= penaltyThreshold) {
+                record.blockUntil = now + penaltyDurationMs;
+            }
         }
 
         this.ipFailedAttempts.set(ip, record);
@@ -68,8 +72,16 @@ class AuthRateLimiter {
     /**
      * Clears failed attempt tracking on successful authentication.
      */
-    resetFailedAttempts(ip) {
+    resetFailedAttempts(reqOrIp) {
+        const ip = this.getClientIp(reqOrIp);
         this.ipFailedAttempts.delete(ip);
+    }
+
+    /**
+     * Alias for resetFailedAttempts.
+     */
+    clearFailedAttempts(reqOrIp) {
+        this.resetFailedAttempts(reqOrIp);
     }
 
     /**
@@ -124,6 +136,11 @@ export const authRateLimiterInstance = new AuthRateLimiter();
 export const loginLimiter = authRateLimiterInstance.middleware({
     maxHitsPerMinute: config.security?.rateLimitLoginMax || 15,
     message: "Too many login attempts from this network. Please wait before trying again.",
+});
+
+export const adminLoginLimiter = authRateLimiterInstance.middleware({
+    maxHitsPerMinute: 10,
+    message: "Too many admin login attempts from this network. Please wait before trying again.",
 });
 
 export const registerLimiter = authRateLimiterInstance.middleware({

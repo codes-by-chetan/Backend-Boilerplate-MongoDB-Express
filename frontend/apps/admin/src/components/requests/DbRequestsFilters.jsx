@@ -20,9 +20,9 @@ export function DbRequestsFilters({
   loading = false,
 }) {
   return (
-    <form onSubmit={onSearchSubmit} className="flex flex-wrap items-center justify-between gap-3">
+    <form onSubmit={onSearchSubmit} className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-48 sm:w-60">
+        <div className="relative flex-1 sm:w-60 min-w-[140px]">
           <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
           <Input
             placeholder="Search URL, IP, errors..."
@@ -75,14 +75,14 @@ export function DbRequestsFilters({
         </Button>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Link
           to="/archive-explorer"
-          className="h-8 px-3 rounded-md text-xs gap-1.5 flex items-center border border-primary/30 text-primary hover:bg-primary/10 transition-colors"
+          className="h-8 px-2.5 sm:px-3 rounded-md text-xs gap-1.5 flex items-center border border-primary/30 text-primary hover:bg-primary/10 transition-colors"
           title="Open Log Archives & MongoDB Query Engine"
         >
           <Archive className="h-3.5 w-3.5" />
-          <span>Cold Archives & Query</span>
+          <span><span className="hidden sm:inline">Cold </span>Archives & Query</span>
         </Link>
 
         <Button
@@ -90,7 +90,7 @@ export function DbRequestsFilters({
           variant="outline"
           size="sm"
           onClick={onOpenAuditModal}
-          className="h-8 text-xs gap-1.5 text-purple-600 dark:text-purple-400 border-purple-500/30 hover:bg-purple-500/10 hover:border-purple-500/60"
+          className="h-8 px-2.5 sm:px-3 text-xs gap-1.5 text-purple-600 dark:text-purple-400 border-purple-500/30 hover:bg-purple-500/10 hover:border-purple-500/60"
           title="View immutable security decryption audit trail"
         >
           <ShieldCheck className="h-3.5 w-3.5" />

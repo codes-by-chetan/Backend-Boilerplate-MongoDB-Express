@@ -381,9 +381,76 @@ const sendAccountUnlockEmail = async (user, unlockLink) => {
     }
 };
 
+/**
+ * Sends a link-based email verification email with dev console fallback.
+ *
+ * @param {Object} params
+ * @param {string} params.to - Recipient email
+ * @param {string} params.name - Recipient name
+ * @param {string} params.verificationLink - Verification URL
+ */
+const sendVerificationLinkEmail = async ({ to, name, verificationLink }) => {
+    const appName = config.email?.name || "Platform Security";
+    const subject = `Verify your ${appName} Account`;
+    const firstName = name || "there";
+    const token = verificationLink?.includes("token=") ? verificationLink.split("token=")[1].split("&")[0] : null;
+
+    const transporter = getTransporter();
+    if (!transporter) {
+        logDevEmailSimulation({
+            to,
+            subject,
+            token,
+            links: [{ label: "Verify URL", url: verificationLink }],
+            extra: { Expiration: "24 Hours (Single Use)" },
+        });
+        return { devMock: true, token, verificationLink };
+    }
+
+    const html = `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #09090b; color: #f4f4f5; padding: 32px 24px; border-radius: 12px; max-width: 560px; margin: auto; border: 1px solid #27272a;">
+            <h2 style="color: #60a5fa; margin-top: 0;">Verify Your Email Address</h2>
+            <p style="color: #cbd5e1; font-size: 15px; line-height: 1.6;">
+                Hi <strong>${firstName}</strong>,<br>
+                Please confirm your email address by clicking the button below:
+            </p>
+            <div style="text-align: center; margin: 28px 0;">
+                <a href="${verificationLink}" style="background-color: #2563eb; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 15px; padding: 12px 28px; border-radius: 8px; display: inline-block;">
+                    Verify Email Address
+                </a>
+            </div>
+            <p style="color: #94a3b8; font-size: 13px; line-height: 1.5;">
+                This verification link expires in <strong>24 hours</strong>.
+            </p>
+            <hr style="border: none; border-top: 1px solid #27272a; margin: 24px 0;">
+            <p style="color: #64748b; font-size: 12px; margin: 0; word-break: break-all;">
+                <a href="${verificationLink}" style="color: #60a5fa;">${verificationLink}</a>
+            </p>
+        </div>
+    `;
+
+    try {
+        return await sendMail({
+            to,
+            subject,
+            text: `Hi ${firstName},\n\nVerify your email address using this link:\n${verificationLink}\n\nThis link expires in 24 hours.`,
+            html,
+        });
+    } catch (err) {
+        logDevEmailSimulation({
+            to,
+            subject: `${subject} [SMTP Fallback]`,
+            token,
+            links: [{ label: "Verify URL", url: verificationLink }],
+        });
+        return { devMock: true, fallback: true, token, verificationLink };
+    }
+};
+
 const mailService = {
     sendMail,
     sendWelcomeEmail,
+    sendVerificationLinkEmail,
     sendAccountLockoutAlertEmail,
     sendPasswordResetEmail,
     sendAccountUnlockEmail,

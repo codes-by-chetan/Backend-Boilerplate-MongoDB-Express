@@ -1,18 +1,20 @@
-import authMiddleware, { authorize } from "./auth.middleware.js";
+import authMiddleware, { authorize, optionalAuth } from "./auth.middleware.js";
 import dbLogger from "./dbLogger.middleware.js";
 import errorHandler from "./errorHandler.middleware.js";
-import { upload } from "./multer.middleware.js";
+import { upload, memoryUpload } from "./multer.middleware.js";
 import requestLoggerMiddleware from "./requestLogger.middleware.js";
 import userMiddleware from "./user.middleware.js";
 import validate from "./validate.js";
 import authRateLimiter, {
     loginLimiter,
+    adminLoginLimiter,
     registerLimiter,
     forgotPasswordLimiter,
     unlockLimiter,
     resetPasswordLimiter,
 } from "./authRateLimiter.middleware.js";
 import sanitizeInputs from "./sanitize.middleware.js";
+import securityShieldMiddleware from "./securityShield.middleware.js";
 
 const middlewares = {
     dbLogger,
@@ -20,13 +22,17 @@ const middlewares = {
     requestLoggerMiddleware,
     authMiddleware,
     authorize,
+    optionalAuth,
     validate,
     upload,
+    memoryUpload,
     userMiddleware,
     authRateLimiter,
     sanitizeInputs,
+    securityShieldMiddleware,
     rateLimiters: {
         login: loginLimiter,
+        adminLogin: adminLoginLimiter,
         register: registerLimiter,
         forgotPassword: forgotPasswordLimiter,
         unlock: unlockLimiter,
@@ -37,15 +43,19 @@ const middlewares = {
 export {
     authMiddleware,
     authorize,
+    optionalAuth,
     dbLogger,
     errorHandler,
     requestLoggerMiddleware,
     userMiddleware,
     validate,
     upload,
+    memoryUpload,
     authRateLimiter,
     sanitizeInputs,
+    securityShieldMiddleware,
     loginLimiter,
+    adminLoginLimiter,
     registerLimiter,
     forgotPasswordLimiter,
     unlockLimiter,

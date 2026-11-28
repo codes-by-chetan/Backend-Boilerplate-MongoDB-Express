@@ -1,10 +1,359 @@
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
+import fs from "fs";
+import path from "path";
+import httpStatus from "http-status";
+import onFinished from "on-finished";
 import RequestLog from "./../models/requestLogs.model.js";
 import config from "../config/env.config.js";
 import getIpDetails from "../utils/getIpDetails.js";
 import { recordRequestStart, recordRequestFinish } from "../sockets/socket.js";
 import { secureSanitize } from "../utils/crypto.util.js";
+
+const FILE_STREAM_CONTENT_TYPE_RE =
+    /^(?:application\/(?:pdf|octet-stream|zip|gzip|x-tar|x-gzip|vnd\.|msword|javascript)|text\/(?:html|csv|css|javascript|xml)|application\/xml|image\/|video\/|audio\/|font\/)/i;
+
+const TEXT_DOCUMENT_CONTENT_TYPE_RE =
+    /^(?:text\/(?:html|csv|xml)|application\/(?:xml|xhtml\+xml|pdf|octet-stream)|image\/svg\+xml)/i;
+
+/**
+ * Extracts a sanitized basename from a Content-Disposition header if present.
+ */
+export const parseContentDispositionFilename = (headerValue) => {
+    if (!headerValue || typeof headerValue !== "string") return null;
+    const extMatch = headerValue.match(/filename\*\s*=\s*(?:UTF-8'')?([^;\r\n]+)/i);
+    if (extMatch && extMatch[1]) {
+        const raw = extMatch[1].trim().replace(/^["']|["']$/g, "");
+        try {
+            return path.basename(decodeURIComponent(raw));
+        } catch {
+            return path.basename(raw);
+        }
+    }
+    const basicMatch = headerValue.match(/filename\s*=\s*"([^"]+)"|filename\s*=\s*([^;\r\n]+)/i);
+    const matched = basicMatch?.[1] || basicMatch?.[2];
+    return matched ? path.basename(matched.trim()) : null;
+};
+
+const toSafeRelativePath = (resolvedPath) => {
+    if (!resolvedPath) return null;
+    try {
+        const cwd = path.resolve(process.cwd());
+        const abs = path.resolve(resolvedPath);
+        const rel = path.relative(cwd, abs);
+        if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) {
+            return rel.replace(/\\/g, "/");
+        }
+    } catch {
+        // Ignore path resolution errors
+    }
+    return null;
+};
+
+/**
+ * Builds structured metadata for responses backed by files, downloads, static assets,
+ * binary Buffers, or document streams so RequestLog.responseBody is informative instead of null.
+ */
+export const buildFileResponseMetadata = ({
+    filePath = null,
+    downloadName = null,
+    stat = null,
+    body = null,
+    res = null,
+    req = null,
+    deliveryMethod = "file",
+} = {}) => {
+    const headers = res && typeof res.getHeaders === "function" ? res.getHeaders() : {};
+    const contentDisposition = headers["content-disposition"] ? String(headers["content-disposition"]) : null;
+    const contentType = headers["content-type"] ? String(headers["content-type"]) : null;
+    const headerLength = headers["content-length"] !== undefined ? Number(headers["content-length"]) : null;
+    const etag = headers.etag ? String(headers.etag) : null;
+    const headerLastModified = headers["last-modified"] ? String(headers["last-modified"]) : null;
+    const checksumSha256 =
+        headers["x-sha256"] || headers["x-checksum-sha256"]
+            ? String(headers["x-sha256"] || headers["x-checksum-sha256"])
+            : null;
+
+    let resolvedPath = null;
+    if (filePath && typeof filePath === "string") {
+        resolvedPath = filePath;
+    }
+
+    let fileStat = stat || null;
+    if (!fileStat && resolvedPath) {
+        try {
+            fileStat = fs.statSync(resolvedPath);
+        } catch {
+            fileStat = null;
+        }
+    }
+
+    const cleanUrl = String(req?.originalUrl || req?.url || "").split("?")[0];
+    const dispositionFileName = parseContentDispositionFilename(contentDisposition);
+    const urlBasename = cleanUrl && path.extname(cleanUrl) ? path.basename(cleanUrl) : null;
+    const fileName =
+        (downloadName ? path.basename(downloadName) : null) ||
+        dispositionFileName ||
+        (resolvedPath ? path.basename(resolvedPath) : null) ||
+        urlBasename ||
+        null;
+
+    const extension = fileName ? path.extname(fileName).toLowerCase() || null : null;
+    const relativePath = toSafeRelativePath(resolvedPath);
+
+    let sizeBytes = null;
+    if (Buffer.isBuffer(body) || ArrayBuffer.isView(body)) {
+        sizeBytes = body.byteLength;
+    } else if (typeof body === "string") {
+        sizeBytes = Buffer.byteLength(body, "utf8");
+    } else if (fileStat && typeof fileStat.size === "number") {
+        sizeBytes = fileStat.size;
+    } else if (Number.isFinite(headerLength)) {
+        sizeBytes = headerLength;
+    }
+
+    const lastModified =
+        fileStat?.mtime instanceof Date ? fileStat.mtime.toISOString() : headerLastModified;
+
+    return {
+        _fileResponse: true,
+        deliveryMethod,
+        ...(fileName && { fileName }),
+        ...(extension && { extension }),
+        ...(relativePath && { relativePath }),
+        ...(contentType && { contentType }),
+        ...(contentDisposition && { contentDisposition }),
+        ...(sizeBytes !== null && { sizeBytes }),
+        ...(lastModified && { lastModified }),
+        ...(etag && { etag }),
+        ...(checksumSha256 && { checksumSha256 }),
+    };
+};
+
+/**
+ * Resolves the sanitized responseBody payload to store in RequestLog, enriching file/stream/binary
+ * responses with structured metadata instead of logging null or raw Buffer byte arrays.
+ */
+export const resolveLogResponseBody = ({
+    url = "",
+    responseData = null,
+    capturedFileMeta = null,
+    res = null,
+    req = null,
+    isError = false,
+    encryptionKey,
+} = {}) => {
+    if (url.includes("/api/logs/db-request-logs")) {
+        return {
+            _omitted: true,
+            description: "Response logs omitted from RequestLog to prevent recursive bloat",
+            logCount: responseData?.data?.logs?.length || 0,
+            logIds: (responseData?.data?.logs || []).map((l) => l._id),
+            pagination: responseData?.data?.pagination,
+            statusCode: responseData?.statusCode,
+            message: responseData?.message,
+        };
+    }
+
+    if (url.includes("/api/logs/archive/query")) {
+        return {
+            _omitted: true,
+            description: "Archived logs query result omitted from RequestLog to prevent recursive bloat",
+            logCount: responseData?.data?.logs?.length || 0,
+            pagination: responseData?.data?.pagination,
+            statusCode: responseData?.statusCode,
+            message: responseData?.message,
+        };
+    }
+
+    if (url.includes("/api/logs/decrypt-field")) {
+        return {
+            _omitted: true,
+            description: "Decrypted payload omitted from RequestLog to prevent recursion",
+            fieldsCount: responseData?.data?.fieldsCount || 0,
+            fields: responseData?.data?.fields?.slice(0, 15),
+            auditLogId: responseData?.data?.auditLogId,
+            message: responseData?.message,
+        };
+    }
+
+    if (url.includes("/api/logs/db-audit-logs") || url.includes("/api/logs/decryption-audits")) {
+        return {
+            _omitted: true,
+            description: "Audit trail results omitted from RequestLog to prevent recursive bloat",
+            count: responseData?.data?.audits?.length || 0,
+            auditIds: (responseData?.data?.audits || []).map((a) => a._id),
+            pagination: responseData?.data?.pagination,
+            statusCode: responseData?.statusCode,
+            message: responseData?.message,
+        };
+    }
+
+    // Prefer structured file metadata for non-error file/static/stream/binary deliveries
+    const explicitFileMeta = !isError ? (res?.locals?.__fileLogMeta || capturedFileMeta) : null;
+    if (explicitFileMeta) {
+        return buildFileResponseMetadata({
+            ...explicitFileMeta,
+            res,
+            req,
+        });
+    }
+
+    if (Buffer.isBuffer(responseData) || ArrayBuffer.isView(responseData)) {
+        return buildFileResponseMetadata({
+            body: responseData,
+            res,
+            req,
+            deliveryMethod: "buffer",
+        });
+    }
+
+    const contentType = String(res?.getHeader?.("content-type") || "");
+    const contentDisposition = String(res?.getHeader?.("content-disposition") || "");
+    const cleanUrl = String(url || "").split("?")[0];
+
+    if (!isError && typeof responseData === "string") {
+        const hasAttachment = /attachment|filename/i.test(contentDisposition);
+        const isFileText =
+            TEXT_DOCUMENT_CONTENT_TYPE_RE.test(contentType) ||
+            (contentType.toLowerCase().includes("text/plain") && Boolean(path.extname(cleanUrl)));
+        if (hasAttachment || isFileText) {
+            return buildFileResponseMetadata({
+                body: responseData,
+                res,
+                req,
+                deliveryMethod: "file",
+            });
+        }
+    }
+
+    if (!isError && (responseData === null || responseData === undefined)) {
+        const hasAttachment = /attachment|filename/i.test(contentDisposition);
+        if (hasAttachment || FILE_STREAM_CONTENT_TYPE_RE.test(contentType)) {
+            return buildFileResponseMetadata({
+                res,
+                req,
+                deliveryMethod: "stream",
+            });
+        }
+    }
+
+    if (responseData && responseData._fileResponse === true) {
+        return responseData;
+    }
+
+    return secureSanitize(responseData, { key: encryptionKey });
+};
+
+/**
+ * Builds accurate, developer-useful error diagnostics & stack trace metadata
+ * from thrown controller errors, stream errors, client aborts, or direct HTTP error responses.
+ */
+export const buildErrorDiagnostics = ({
+    loggedError = null,
+    streamErr = null,
+    responseData = null,
+    isAborted = false,
+    isError = false,
+    effectiveStatusCode = 200,
+    res = null,
+    req = null,
+} = {}) => {
+    if (!isError) {
+        return { errorMessage: null, errorDetails: null };
+    }
+
+    const requestId = req?.requestId || null;
+    const method = req?.method || null;
+    const url = req?.originalUrl || req?.url || null;
+    const route = req?.route?.path ? `${req.baseUrl || ""}${req.route.path}` : null;
+
+    if (loggedError && typeof loggedError === "object") {
+        const name = loggedError.name || "Error";
+        const msg = loggedError.message || httpStatus[effectiveStatusCode] || "Error occurred";
+        const summary = msg.startsWith(`${name}:`) ? msg : `${name}: ${msg}`;
+        return {
+            errorMessage: summary,
+            errorDetails: {
+                source: "errorHandler",
+                ...loggedError,
+                statusCode: loggedError.statusCode || effectiveStatusCode,
+                requestId: loggedError.requestId || requestId,
+                method: loggedError.method || method,
+                url: loggedError.url || url,
+                route: loggedError.route || route,
+            },
+        };
+    }
+
+    if (streamErr) {
+        const name = streamErr.name || "StreamError";
+        const msg = streamErr.message || "Response stream error";
+        return {
+            errorMessage: `${name}: ${msg}`,
+            errorDetails: {
+                source: "stream",
+                name,
+                message: msg,
+                code: streamErr.code || null,
+                statusCode: effectiveStatusCode,
+                headersSent: Boolean(res?.headersSent),
+                requestId,
+                method,
+                url,
+                route,
+                stack: streamErr.stack || null,
+            },
+        };
+    }
+
+    if (isAborted && !res?.headersSent) {
+        const msg = "Client closed connection before response headers were sent";
+        return {
+            errorMessage: `ClientAbortError: ${msg}`,
+            errorDetails: {
+                source: "clientAbort",
+                name: "ClientAbortError",
+                message: msg,
+                code: "ECONNABORTED",
+                statusCode: effectiveStatusCode,
+                headersSent: false,
+                requestId,
+                method,
+                url,
+                route,
+            },
+        };
+    }
+
+    const bodyMessage =
+        (typeof responseData === "object" && responseData !== null
+            ? responseData.message || responseData.error || responseData.detail
+            : typeof responseData === "string" && responseData.trim()
+              ? responseData.trim().slice(0, 300)
+              : null) ||
+        httpStatus[effectiveStatusCode] ||
+        `HTTP ${effectiveStatusCode} Error`;
+
+    const responseCode =
+        typeof responseData === "object" && responseData !== null ? responseData.code || null : null;
+
+    return {
+        errorMessage: `${effectiveStatusCode} ${httpStatus[effectiveStatusCode] || "Error"}: ${bodyMessage}`,
+        errorDetails: {
+            source: "httpResponse",
+            name: `Http${effectiveStatusCode}Error`,
+            message: bodyMessage,
+            code: responseCode,
+            statusCode: effectiveStatusCode,
+            headersSent: Boolean(res?.headersSent),
+            requestId,
+            method,
+            url,
+            route,
+        },
+    };
+};
 
 const requestLoggerMiddleware = async (req, res, next) => {
     // Ignore internal socket.io polling packets to prevent feedback loops
@@ -17,10 +366,12 @@ const requestLoggerMiddleware = async (req, res, next) => {
     req.requestId = reqId;
 
     let userId = null;
-    let errorMessage = null;
 
     try {
-        const token = req.headers.authorization?.split(" ")[1] || req.cookies?.token;
+        const token =
+            req.headers.authorization?.split(" ")[1] ||
+            req.cookies?.accessToken ||
+            req.cookies?.token;
         if (token) {
             const decodedToken = jwt.verify(token, config.jwt.secret);
             userId = decodedToken?.id || null;
@@ -43,45 +394,114 @@ const requestLoggerMiddleware = async (req, res, next) => {
         userId,
     });
 
-    // Intercept and capture response data
+    // Intercept and capture response data & file deliveries
     const originalSend = res.send;
+    const originalSendFile = res.sendFile;
+    const originalDownload = res.download;
     let responseData = null;
+    let capturedFileMeta = null;
+
+    res.sendFile = function (filePath, options) {
+        if (!capturedFileMeta || capturedFileMeta.deliveryMethod !== "download") {
+            const rootDir = options && typeof options === "object" ? options.root : null;
+            const resolvedPath =
+                typeof filePath === "string"
+                    ? rootDir
+                        ? path.resolve(rootDir, filePath)
+                        : path.resolve(filePath)
+                    : null;
+            capturedFileMeta = {
+                filePath: resolvedPath,
+                deliveryMethod: "sendFile",
+            };
+        }
+        return originalSendFile.apply(this, arguments);
+    };
+
+    res.download = function (filePath, filename) {
+        const resolvedPath = typeof filePath === "string" ? path.resolve(filePath) : null;
+        capturedFileMeta = {
+            filePath: resolvedPath,
+            downloadName: typeof filename === "string" ? filename : undefined,
+            deliveryMethod: "download",
+        };
+        return originalDownload.apply(this, arguments);
+    };
 
     res.send = function (body) {
-        try {
-            responseData = JSON.parse(body);
-        } catch (error) {
+        if (Buffer.isBuffer(body) || ArrayBuffer.isView(body)) {
+            responseData = body;
+        } else if (typeof body === "string") {
+            try {
+                responseData = JSON.parse(body);
+            } catch (error) {
+                responseData = body;
+            }
+        } else {
             responseData = body;
         }
         return originalSend.apply(this, arguments);
     };
 
-    // Capture completion
-    res.on("finish", async () => {
+    // Capture completion reliably on finish, premature socket close, error, or client abort
+    let finishHandled = false;
+    onFinished(res, async (err) => {
+        if (finishHandled) return;
+        finishHandled = true;
+
         const durationMs = Date.now() - start;
-        const statusCode = res.statusCode;
-        const isError = statusCode >= 400;
+        const statusCode = res.statusCode || (err ? 500 : 200);
+        // Identify premature connection drop or uncompleted response
+        const isAborted = Boolean(err) || !res.writableEnded;
+        // Keep sent <400 status if client dropped socket after headers flushed (e.g. health probes / HEAD checks)
+        const isPostHeaderClientDisconnect =
+            res.headersSent &&
+            statusCode < 400 &&
+            isAborted &&
+            (!err ||
+                ["ECONNRESET", "EPIPE", "ERR_STREAM_PREMATURE_CLOSE"].includes(err.code) ||
+                /aborted|premature|ECONNRESET|EPIPE/i.test(err.message || ""));
+        const effectiveStatusCode =
+            !res.headersSent && isAborted && statusCode < 400 ? 499 : statusCode;
+        const isError =
+            effectiveStatusCode >= 400 || (isAborted && !isPostHeaderClientDisconnect);
 
-        if (isError) {
-            errorMessage = responseData?.message || "Unknown error occurred";
-        }
+        const { errorMessage, errorDetails } = buildErrorDiagnostics({
+            loggedError: res.locals?.__loggedError || null,
+            streamErr: err || null,
+            responseData,
+            isAborted,
+            isError,
+            effectiveStatusCode,
+            res,
+            req,
+        });
 
-        // Broadcast finish event to real-time admin monitoring
+        // Broadcast finish event to real-time admin monitoring (always decrements in-flight counter)
         recordRequestFinish({
             id: reqId,
             method: req.method,
             url: req.originalUrl,
-            statusCode,
+            path: req.originalUrl,
+            ip: clientIp,
+            userAgent: req.headers["user-agent"] || "Unknown",
+            statusCode: effectiveStatusCode,
             durationMs,
+            responseTime: durationMs,
             isError,
             errorMessage,
+            errorDetails,
             finishTime: Date.now(),
+            timestamp: Date.now(),
             userId,
         });
 
-        // Storage Optimization Guard: Skip persisting successful high-frequency uptime checks,
-        // static file probes, and client polling routes into MongoDB to prevent disk bloat.
-        // WebSocket telemetry above keeps live dashboards functional; errors (>= 400) are ALWAYS stored.
+        // Skip persisting client disconnects/aborts or repeatedly jailed scanner floods
+        if ((isAborted && (!err || isPostHeaderClientDisconnect)) || req.skipDbRequestLog) {
+            return;
+        }
+
+        // Storage Optimization Guard: Skip persisting successful high-frequency uptime checks and polling routes
         if (!isError) {
             const cleanUrl = (req.originalUrl || "").split("?")[0];
             const isNoisyUptimeOrPoll =
@@ -97,57 +517,27 @@ const requestLoggerMiddleware = async (req, res, next) => {
             }
         }
 
+        // Avoid queuing buffered writes into Mongoose if the database connection is not active
+        if (RequestLog.db?.readyState !== 1) {
+            return;
+        }
+
         // Persist into MongoDB RequestLog collection with confidential fields securely encrypted
         try {
             const encryptionKey = config.logEncryptionKey;
             const sanitizedHeaders = secureSanitize(req.headers, { key: encryptionKey });
             const sanitizedBody = secureSanitize(req.body, { key: encryptionKey });
-            
-            // Prevent recursive log-query explosion: Omit bulk log arrays from responseBody
-            let sanitizedResponse;
-            const url = req.originalUrl || "";
 
-            if (url.includes("/api/logs/db-request-logs")) {
-                sanitizedResponse = {
-                    _omitted: true,
-                    description: "Response logs omitted from RequestLog to prevent recursive bloat",
-                    logCount: responseData?.data?.logs?.length || 0,
-                    logIds: (responseData?.data?.logs || []).map((l) => l._id),
-                    pagination: responseData?.data?.pagination,
-                    statusCode: responseData?.statusCode,
-                    message: responseData?.message,
-                };
-            } else if (url.includes("/api/logs/archive/query")) {
-                sanitizedResponse = {
-                    _omitted: true,
-                    description: "Archived logs query result omitted from RequestLog to prevent recursive bloat",
-                    logCount: responseData?.data?.logs?.length || 0,
-                    pagination: responseData?.data?.pagination,
-                    statusCode: responseData?.statusCode,
-                    message: responseData?.message,
-                };
-            } else if (url.includes("/api/logs/decrypt-field")) {
-                sanitizedResponse = {
-                    _omitted: true,
-                    description: "Decrypted payload omitted from RequestLog to prevent recursion",
-                    fieldsCount: responseData?.data?.fieldsCount || 0,
-                    fields: responseData?.data?.fields?.slice(0, 15),
-                    auditLogId: responseData?.data?.auditLogId,
-                    message: responseData?.message,
-                };
-            } else if (url.includes("/api/logs/db-audit-logs") || url.includes("/api/logs/decryption-audits")) {
-                sanitizedResponse = {
-                    _omitted: true,
-                    description: "Audit trail results omitted from RequestLog to prevent recursive bloat",
-                    count: responseData?.data?.audits?.length || 0,
-                    auditIds: (responseData?.data?.audits || []).map((a) => a._id),
-                    pagination: responseData?.data?.pagination,
-                    statusCode: responseData?.statusCode,
-                    message: responseData?.message,
-                };
-            } else {
-                sanitizedResponse = secureSanitize(responseData, { key: encryptionKey });
-            }
+            const url = req.originalUrl || "";
+            const sanitizedResponse = resolveLogResponseBody({
+                url,
+                responseData,
+                capturedFileMeta,
+                res,
+                req,
+                isError,
+                encryptionKey,
+            });
 
             // Universal Size Guard: Ensure no single log's responseBody or requestBody exceeds 50 KB
             const MAX_LOG_PAYLOAD_SIZE = 50 * 1024; // 50 KB
@@ -180,17 +570,23 @@ const requestLoggerMiddleware = async (req, res, next) => {
                 finalRequestBody = "[Unserializable Request Body]";
             }
 
+            const sanitizedErrorDetails = errorDetails
+                ? secureSanitize(errorDetails, { key: encryptionKey })
+                : null;
+
             const logEntry = new RequestLog({
                 requestType: req.headers["content-type"] || "Unknown",
                 requestStatus: isError ? "Failed" : "Successful",
                 errors: errorMessage,
+                errorDetails: sanitizedErrorDetails,
+                durationMs,
                 ipAddress: req.ipDetails,
                 origin: req.headers.origin || "Unknown",
                 requestMethod: req.method,
                 requestUrl: req.originalUrl,
                 requestHeaders: sanitizedHeaders,
                 requestBody: finalRequestBody,
-                responseStatus: statusCode,
+                responseStatus: effectiveStatusCode,
                 responseBody: finalResponseBody,
                 user: userId,
                 createdAt: new Date(),

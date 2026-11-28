@@ -2,6 +2,7 @@ import React from "react";
 import { Link } from "react-router-dom";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Select } from "../ui/select";
 import { Pagination } from "../common/Pagination";
 import {
   Users,
@@ -44,6 +45,7 @@ export function UserTable({
   onDeleteUser,
   pagination = {},
   onPageChange,
+  onLimitChange,
 }) {
   return (
     <>
@@ -131,9 +133,8 @@ export function UserTable({
                     <td className="py-3 px-3">
                       <div className="flex items-center gap-1.5">
                         <span
-                          className={`h-2 w-2 rounded-full ${
-                            u.status?.toUpperCase() === "ACTIVE" ? "bg-emerald-500 animate-pulse" : "bg-rose-500"
-                          }`}
+                          className={`h-2 w-2 rounded-full ${u.status?.toUpperCase() === "ACTIVE" ? "bg-emerald-500 animate-pulse" : "bg-rose-500"
+                            }`}
                         />
                         <span className={`text-[11px] font-medium ${u.status?.toUpperCase() === "ACTIVE" ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
                           {u.status}
@@ -233,15 +234,35 @@ export function UserTable({
       </div>
 
       {/* Pagination Controls */}
-      {pagination.totalPages > 1 && (
-        <div className="p-3 border-t border-border/80 flex items-center justify-between">
-          <span className="text-xs text-muted-foreground">
-            Showing {users.length} of {pagination.total} users
-          </span>
+      {pagination && (pagination.totalPages > 1 || (pagination.total || pagination.totalItems || 0) > 0 || users.length > 0) && (
+        <div className="p-3 border-t border-border/80 flex flex-col sm:flex-row items-center justify-between gap-3 select-none">
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-muted-foreground">
+              Showing <strong className="text-foreground">{users.length}</strong> of{" "}
+              <strong className="text-foreground">{pagination.total || pagination.totalItems || users.length}</strong> users
+            </span>
+            {onLimitChange && (
+              <div className="flex items-center gap-1.5 ml-2 text-xs text-muted-foreground">
+                <span>Rows:</span>
+                <Select
+                  value={pagination.limit || 20}
+                  onChange={(e) => onLimitChange(Number(e.target.value))}
+                  className="h-7 py-0 px-2 text-xs"
+                >
+                  <option value={10}>10</option>
+                  <option value={20}>20</option>
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                  <option value={100}>100</option>
+                </Select>
+              </div>
+            )}
+          </div>
           <Pagination
-            page={pagination.page}
-            totalPages={pagination.totalPages}
+            page={pagination.page || 1}
+            totalPages={pagination.totalPages || 1}
             onPageChange={onPageChange}
+            buttonsOnly
           />
         </div>
       )}

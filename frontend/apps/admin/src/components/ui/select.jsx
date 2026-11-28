@@ -149,7 +149,7 @@ export const Select = React.forwardRef(
         {open && (
           <div
             role="listbox"
-            className="absolute left-0 top-full mt-1 min-w-full w-max max-w-[280px] max-h-60 overflow-y-auto rounded-md border border-border bg-popover text-popover-foreground shadow-lg p-1 z-50 animate-in fade-in-0 zoom-in-95 duration-100 focus:outline-none"
+            className="absolute left-0 top-full mt-1 min-w-full w-max max-w-[min(280px,calc(100vw-2rem))] max-h-60 overflow-y-auto rounded-md border border-border bg-popover text-popover-foreground shadow-lg p-1 z-50 animate-in fade-in-0 zoom-in-95 duration-100 focus:outline-none"
           >
             {options.length === 0 ? (
               <div className="py-2 px-3 text-xs text-muted-foreground text-center">

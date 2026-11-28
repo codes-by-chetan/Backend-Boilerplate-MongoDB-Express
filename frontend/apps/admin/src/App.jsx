@@ -174,7 +174,7 @@ export function App() {
         inFlightRequests={liveMetrics?.inFlightRequests || 0}
       />
 
-        <main className="w-full max-w-[1720px] 2xl:max-w-[1850px] mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5">
+        <main className="w-full max-w-[1720px] 2xl:max-w-[1850px] mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-4 sm:space-y-5 overflow-x-hidden">
           {/* Auth notification banner if any */}
           {authBanner && (
             <div className="flex items-center justify-between p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 text-xs">

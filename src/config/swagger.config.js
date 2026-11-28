@@ -251,6 +251,55 @@ export const swaggerSpec = {
                 },
             },
         },
+        "/api/auth/me": {
+            get: {
+                tags: ["Authentication"],
+                summary: "Get current authenticated user profile and verification state",
+                security: [{ bearerAuth: [] }],
+                responses: {
+                    200: { description: "User profile retrieved" },
+                    401: { description: "Unauthorized" },
+                },
+            },
+        },
+        "/api/auth/verify-email": {
+            post: {
+                tags: ["Authentication"],
+                summary: "Verify email address using cryptographic verification token",
+                requestBody: {
+                    required: true,
+                    content: { "application/json": { schema: { type: "object", required: ["token"], properties: { token: { type: "string" } } } } },
+                },
+                responses: {
+                    200: { description: "Email verified successfully" },
+                    400: { description: "Invalid or expired verification token" },
+                },
+            },
+        },
+        "/api/auth/send-verification-email": {
+            post: {
+                tags: ["Authentication"],
+                summary: "Dispatch or resend email verification link for current user",
+                security: [{ bearerAuth: [] }],
+                responses: {
+                    200: { description: "Verification email dispatched" },
+                },
+            },
+        },
+        "/api/auth/google": {
+            get: {
+                tags: ["Authentication"],
+                summary: "Initiate Google OAuth 2.0 Web Authorization Code Flow",
+                responses: { 302: { description: "Redirects to Google OAuth consent screen" } },
+            },
+        },
+        "/api/auth/github": {
+            get: {
+                tags: ["Authentication"],
+                summary: "Initiate GitHub OAuth 2.0 Web Authorization Code Flow",
+                responses: { 302: { description: "Redirects to GitHub OAuth consent screen" } },
+            },
+        },
         "/api/auth/2fa/generate": {
             post: {
                 tags: ["Two-Factor Authentication"],

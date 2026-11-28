@@ -4,7 +4,14 @@ import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../ui/dialog";
 import { JsonViewer } from "../common/JsonViewer";
+import { ErrorDetailsCallout } from "../common/ErrorDetailsCallout";
 import { Pagination } from "../common/Pagination";
+import {
+  IpHistoryPanel,
+  IpHistoryTriggerButton,
+  extractRequestClientIp,
+  useIpHistory,
+} from "../common/IpHistoryPanel";
 import {
   Database,
   Archive,
@@ -71,6 +78,8 @@ export function ArchiveExplorerView() {
   // Inspect Modal State
   const [selectedDoc, setSelectedDoc] = useState(null);
   const [copiedDoc, setCopiedDoc] = useState(false);
+  const selectedDocIp = extractRequestClientIp(selectedDoc);
+  const archiveIpHistory = useIpHistory(selectedDocIp);
 
   // GitHub Setup Modal State
   const [isGithubModalOpen, setIsGithubModalOpen] = useState(false);
@@ -1105,11 +1114,32 @@ export function ArchiveExplorerView() {
           )}
         </DialogHeader>
 
-        <div className="py-2">
+        <div className="py-2 space-y-3">
+          <div className="p-2.5 rounded bg-muted/40 border border-border flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-muted-foreground text-[10px] uppercase font-bold">Client IP</span>
+              <span className="font-mono font-semibold">{selectedDocIp || "Unknown"}</span>
+            </div>
+            <IpHistoryTriggerButton
+              ip={selectedDocIp}
+              open={archiveIpHistory.open}
+              loading={archiveIpHistory.loading}
+              onClick={archiveIpHistory.toggle}
+            />
+          </div>
+
+          <IpHistoryPanel
+            history={archiveIpHistory}
+            currentRequestId={selectedDoc?._id}
+            onInspectLog={(doc) => setSelectedDoc(doc)}
+          />
+
+          <ErrorDetailsCallout row={selectedDoc} />
+
           <JsonViewer data={selectedDoc} title="MongoDB Log Document Snapshot" />
         </div>
 
-        <DialogFooter className="flex items-center justify-between w-full">
+        <DialogFooter className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2 w-full">
           <div>
             {hasEncryptedFields(selectedDoc) && (
               <Button

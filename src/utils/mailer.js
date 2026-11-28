@@ -12,13 +12,15 @@ import logger from "../config/logger.config.js";
  * @param {string} [recipientEmail]
  */
 async function sendTestMail(data, recipientEmail) {
-    const transporter = getTransporter();
-    const to = recipientEmail || config.email.id;
-    if (!to || !transporter) return;
+    const activeTransporter = getTransporter();
+    const to = recipientEmail || config.email?.from || config.email?.id || config.email?.user;
+    if (!to || !activeTransporter) return;
 
     try {
+        const fromAddress = config.email?.from || config.email?.id || config.email?.user;
+        const fromName = config.email?.name || "Server Notifier";
         const testMailOptions = {
-            from: `"Server Notifier" <${config.email.id}>`,
+            from: `"${fromName}" <${fromAddress}>`,
             to,
             subject: "🚀 Service is Running Live!",
             html: `
@@ -52,8 +54,8 @@ async function sendTestMail(data, recipientEmail) {
                 </div>
             `,
         };
-        const info = await transporter.sendMail(testMailOptions);
-        logger.logMessage("info", `Status email sent: ${info.response}`);
+        const info = await activeTransporter.sendMail(testMailOptions);
+        logger.logMessage("info", `Status email sent: ${info.response || info.messageId}`);
     } catch (error) {
         logger.logMessage("error", `Status email error: ${error.message}`);
     }
@@ -65,11 +67,11 @@ async function sendTestMail(data, recipientEmail) {
  * @param {Object} mailOptions
  */
 async function sendMail(mailOptions) {
-    const transporter = getTransporter();
-    if (!transporter) return;
+    const activeTransporter = getTransporter();
+    if (!activeTransporter) return;
     try {
-        const info = await transporter.sendMail(mailOptions);
-        logger.logMessage("info", `Email sent: ${info.response}`);
+        const info = await activeTransporter.sendMail(mailOptions);
+        logger.logMessage("info", `Email sent: ${info.response || info.messageId}`);
         return info;
     } catch (error) {
         logger.logMessage("error", `Email sending error: ${error.message}`);

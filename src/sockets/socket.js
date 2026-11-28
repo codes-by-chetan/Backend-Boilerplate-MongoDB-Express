@@ -17,11 +17,30 @@ const liveMetrics = {
 };
 
 const MAX_RECENT_REQUESTS = 50;
+const MAX_IN_FLIGHT_AGE_MS = 120000; // 2 minutes auto-reaper for abandoned sockets
+
+// Active in-flight requests tracking Map: reqId -> { id, startTime, method, url, ip }
+const activeInFlightRequests = new Map();
+
+/**
+ * Sweeps and purges any requests that have been in-flight longer than MAX_IN_FLIGHT_AGE_MS
+ * to guarantee that socket drops or unhandled connection resets never leak counts.
+ */
+const pruneStaleInFlightRequests = () => {
+    const now = Date.now();
+    for (const [id, req] of activeInFlightRequests.entries()) {
+        if (now - req.startTime > MAX_IN_FLIGHT_AGE_MS) {
+            activeInFlightRequests.delete(id);
+        }
+    }
+    liveMetrics.inFlightRequests = activeInFlightRequests.size;
+};
 
 /**
  * Get current snapshot of live metrics including full host machine resources and Node process memory.
  */
 export const getLiveMetrics = () => {
+    pruneStaleInFlightRequests();
     const memoryUsage = process.memoryUsage();
     const totalMem = os.totalmem();
     const freeMem = os.freemem();
@@ -85,7 +104,17 @@ export const emitAdminEvent = (event, data) => {
  * Track request start and broadcast to admins.
  */
 export const recordRequestStart = (requestData) => {
-    liveMetrics.inFlightRequests += 1;
+    pruneStaleInFlightRequests();
+    const reqId = requestData.id || `req_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+    activeInFlightRequests.set(reqId, {
+        id: reqId,
+        startTime: requestData.startTime || Date.now(),
+        method: requestData.method,
+        url: requestData.url,
+        ip: requestData.ip,
+    });
+    liveMetrics.inFlightRequests = activeInFlightRequests.size;
+
     emitAdminEvent("request:start", {
         ...requestData,
         inFlightRequests: liveMetrics.inFlightRequests,
@@ -96,7 +125,11 @@ export const recordRequestStart = (requestData) => {
  * Track request finish and broadcast to admins.
  */
 export const recordRequestFinish = (finishData) => {
-    liveMetrics.inFlightRequests = Math.max(0, liveMetrics.inFlightRequests - 1);
+    if (finishData?.id) {
+        activeInFlightRequests.delete(finishData.id);
+    }
+    pruneStaleInFlightRequests();
+    liveMetrics.inFlightRequests = activeInFlightRequests.size;
     liveMetrics.totalRequests += 1;
 
     if (finishData.isError) {
@@ -120,6 +153,14 @@ export const recordRequestFinish = (finishData) => {
             totalErrors: liveMetrics.totalErrors,
         },
     });
+};
+
+/**
+ * Manually resets or recalibrates in-flight requests count if ever needed.
+ */
+export const resetInFlightRequests = () => {
+    activeInFlightRequests.clear();
+    liveMetrics.inFlightRequests = 0;
 };
 
 /**
@@ -169,16 +210,42 @@ const initializeSocket = (io) => {
             }
         });
 
-        // User joins a dedicated room identified by their userId
-        socket.on("join", (userId) => {
-            if (!userId) return;
-            const roomId = userId.toString();
-            socket.join(roomId);
-            logger.logMessage(
-                "info",
-                `User ${roomId} joined personal socket room`,
-                "SOCKET"
-            );
+        // User joins a dedicated room identified by their verified userId
+        socket.on("join", (payload) => {
+            const targetUserId = typeof payload === "object" && payload !== null ? payload.userId : payload;
+            const rawToken =
+                (typeof payload === "object" && payload !== null && payload.token) ||
+                socket.handshake?.auth?.token ||
+                (socket.handshake?.headers?.authorization?.startsWith("Bearer ")
+                    ? socket.handshake.headers.authorization.slice(7).trim()
+                    : null);
+
+            if (!targetUserId || !rawToken) {
+                socket.emit("socket-error", { message: "Authentication token required to join user room." });
+                return;
+            }
+
+            try {
+                const decoded = jwt.verify(rawToken, config.jwt.secret);
+                const authedUserId = String(decoded._id || decoded.id || decoded.sub || "");
+                const requestedRoomId = String(targetUserId);
+                const isAdmin = decoded.role === constants.UserRoles.ADMIN;
+
+                if (!isAdmin && authedUserId !== requestedRoomId) {
+                    socket.emit("socket-error", { message: "Forbidden: Cannot join another user's socket room." });
+                    return;
+                }
+
+                socket.user = decoded;
+                socket.join(requestedRoomId);
+                logger.logMessage(
+                    "info",
+                    `User ${requestedRoomId} joined personal socket room`,
+                    "SOCKET"
+                );
+            } catch (err) {
+                socket.emit("socket-error", { message: "Invalid or expired authentication token." });
+            }
         });
 
         // User leaves a room
@@ -203,11 +270,12 @@ const initializeSocket = (io) => {
     });
 
     // Periodic heartbeat to admin_room every 4 seconds
-    setInterval(() => {
+    const heartbeatTimer = setInterval(() => {
         if (ioInstance) {
             ioInstance.to("admin_room").emit("system:stats", getLiveMetrics());
         }
     }, 4000);
+    if (heartbeatTimer.unref) heartbeatTimer.unref();
 };
 
 /**

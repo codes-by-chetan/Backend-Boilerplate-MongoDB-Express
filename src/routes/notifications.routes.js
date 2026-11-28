@@ -13,8 +13,20 @@ router.patch(
     controllers.notificationController.markNotificationAsRead
 );
 router.patch(
+    "/:notificationId/read",
+    controllers.notificationController.markNotificationAsRead
+);
+router.patch(
+    "/:notificationId/dismiss",
+    controllers.notificationController.dismissNotification
+);
+router.patch(
     "/mark-all-read",
     controllers.notificationController.markAllNotificationsAsRead
+);
+router.delete(
+    "/clear-all",
+    controllers.notificationController.clearAllNotifications
 );
 router.delete(
     "/:notificationId",

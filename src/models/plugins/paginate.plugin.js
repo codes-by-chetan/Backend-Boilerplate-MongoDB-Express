@@ -37,9 +37,19 @@ const paginate = (schema) => {
   const countPromise = this.countDocuments(filter).exec();
   let docsPromise = this.find(filter).sort(sort).skip(skip).limit(limit);
 
-  if (options.populate && options.populate.length) {
-   options.populate.forEach((populateOption) => {
-    docsPromise = docsPromise.populate(populateOption);
+  if (options.populate) {
+   const populates = Array.isArray(options.populate)
+    ? options.populate
+    : typeof options.populate === "string"
+    ? options.populate.split(",")
+    : [options.populate];
+   populates.forEach((populateOption) => {
+    if (typeof populateOption === "string") {
+     const trimmed = populateOption.trim();
+     if (trimmed) docsPromise = docsPromise.populate(trimmed);
+    } else if (populateOption && typeof populateOption === "object") {
+     docsPromise = docsPromise.populate(populateOption);
+    }
    });
   }
 

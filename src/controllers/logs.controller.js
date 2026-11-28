@@ -12,9 +12,43 @@ import diffUtil from "../utils/diff.util.js";
 import { decryptText, findEncryptedFieldPaths } from "../utils/crypto.util.js";
 import config from "../config/env.config.js";
 import services from "../services/index.js";
+import getIpDetails from "../utils/getIpDetails.js";
 
 const logsDirectory = path.join(process.cwd(), "logs");
 const safeLogFileNamePattern = /^logs-\d{4}-\d{2}-\d{2}\.html$/;
+
+const escapeRegExp = (str) => String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Builds an exact-match MongoDB filter for a client IP across primary, proxy,
+ * and IPv4-mapped IPv6 fields without partial prefix collisions (e.g. 10.0.0.1 vs 10.0.0.10).
+ */
+export const buildIpFilterCondition = (rawIp) => {
+    const cleanIp = String(rawIp || "").trim();
+    if (!cleanIp) return null;
+
+    const bareIp = cleanIp.startsWith("::ffff:") ? cleanIp.slice(7) : cleanIp;
+    const variants = Array.from(new Set([cleanIp, bareIp, `::ffff:${bareIp}`].filter(Boolean)));
+    const escapedBare = escapeRegExp(bareIp);
+    const boundaryRegex = { $regex: `(?:^|[\\s,])${escapedBare}(?:$|[\\s,])`, $options: "i" };
+
+    return {
+        $or: [
+            { "ipAddress.clientIp": { $in: variants } },
+            { "ipAddress.reqIP": { $in: variants } },
+            { "ipAddress.xRealIp": { $in: variants } },
+            { "ipAddress.cfConnectingIp": { $in: variants } },
+            { "ipAddress.xForwardedFor": boundaryRegex },
+        ],
+    };
+};
+
+const setRawLogSecurityHeaders = (res) => {
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+};
 
 const getLogFilePath = (date) => path.join(logsDirectory, `logs-${date}.html`);
 
@@ -98,7 +132,7 @@ export const getLogByFileName = asyncHandler(async (req, res) => {
     }
 
     const content = fs.readFileSync(filePath, "utf-8");
-    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    setRawLogSecurityHeaders(res);
     res.status(200).send(content);
 });
 
@@ -114,7 +148,7 @@ export const getLogsByDate = asyncHandler(async (req, res) => {
     }
 
     const content = fs.readFileSync(filePath, "utf-8");
-    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    setRawLogSecurityHeaders(res);
     res.status(200).send(content);
 });
 
@@ -127,7 +161,7 @@ export const getRecentLogs = asyncHandler(async (req, res) => {
     }
 
     const content = fs.readFileSync(filePath, "utf-8");
-    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    setRawLogSecurityHeaders(res);
     res.status(200).send(content);
 });
 
@@ -215,6 +249,8 @@ export const getDbRequestLogs = asyncHandler(async (req, res) => {
     const skip = (page - 1) * limit;
 
     const filter = {};
+    const andConditions = [];
+
     if (req.query.status) {
         filter.requestStatus = req.query.status;
     }
@@ -223,14 +259,41 @@ export const getDbRequestLogs = asyncHandler(async (req, res) => {
     }
     if (req.query.statusCode) {
         filter.responseStatus = parseInt(req.query.statusCode, 10);
+    } else if (req.query.statusGroup) {
+        const groupRanges = {
+            "2xx": { $gte: 200, $lt: 300 },
+            "3xx": { $gte: 300, $lt: 400 },
+            "4xx": { $gte: 400, $lt: 500 },
+            "5xx": { $gte: 500, $lt: 600 },
+        };
+        const range = groupRanges[String(req.query.statusGroup).toLowerCase()];
+        if (range) {
+            filter.responseStatus = range;
+        }
+    }
+    if (req.query.ip) {
+        const ipCondition = buildIpFilterCondition(req.query.ip);
+        if (ipCondition) {
+            andConditions.push(ipCondition);
+        }
     }
     if (req.query.search) {
-        const searchRegex = { $regex: req.query.search.trim(), $options: "i" };
-        filter.$or = [
-            { requestUrl: searchRegex },
-            { "ipAddress.clientIp": searchRegex },
-            { errors: searchRegex },
-        ];
+        const searchRegex = { $regex: escapeRegExp(req.query.search.trim()), $options: "i" };
+        andConditions.push({
+            $or: [
+                { requestUrl: searchRegex },
+                { "ipAddress.clientIp": searchRegex },
+                { errors: searchRegex },
+                { "errorDetails.name": searchRegex },
+                { "errorDetails.message": searchRegex },
+                { "errorDetails.stack": searchRegex },
+            ],
+        });
+    }
+    if (andConditions.length === 1) {
+        Object.assign(filter, andConditions[0]);
+    } else if (andConditions.length > 1) {
+        filter.$and = andConditions;
     }
     if (req.query.dateFrom || req.query.dateTo) {
         filter.createdAt = {};
@@ -273,9 +336,11 @@ export const getDbRequestLogs = asyncHandler(async (req, res) => {
                 },
                 filters: {
                     search: req.query.search || "",
+                    ip: req.query.ip || "",
                     status: req.query.status || "",
                     method: req.query.method || "",
                     statusCode: req.query.statusCode || "",
+                    statusGroup: req.query.statusGroup || "",
                     sortBy,
                     order: req.query.order === "asc" ? "asc" : "desc",
                 },
@@ -301,7 +366,7 @@ export const getDbAuditLogs = asyncHandler(async (req, res) => {
         filter.status = req.query.status;
     }
     if (req.query.search) {
-        const searchRegex = { $regex: req.query.search.trim(), $options: "i" };
+        const searchRegex = { $regex: escapeRegExp(req.query.search.trim()), $options: "i" };
         filter.$or = [
             { affectedCollection: searchRegex },
             { transactionDetails: searchRegex },
@@ -391,119 +456,201 @@ export const getModelDocuments = asyncHandler(async (req, res) => {
     const search = (req.query.search || "").trim();
     const status = req.query.status || "all"; // all, active, deleted
 
-    // 1. Fetch active documents (unless status === "deleted")
-    let activeDocs = [];
-    if (status !== "deleted") {
-        const activeFilter = {};
-        if (search) {
-            const searchRegex = { $regex: search, $options: "i" };
-            const stringPaths = Object.keys(Model.schema.paths).filter((p) => {
-                const type = Model.schema.paths[p].instance;
-                return type === "String" && !p.startsWith("_") && p !== "password";
-            });
-            if (stringPaths.length > 0) {
-                activeFilter.$or = stringPaths.map((p) => ({ [p]: searchRegex }));
-            }
-            if (mongoose.Types.ObjectId.isValid(search)) {
-                activeFilter.$or = (activeFilter.$or || []).concat({ _id: new mongoose.Types.ObjectId(search) });
-            }
+    const escapedSearch = escapeRegExp(search);
+
+    // 1. Fetch active filter & count at DB level (bounded)
+    const activeFilter = {};
+    if (search) {
+        const searchRegex = { $regex: escapedSearch, $options: "i" };
+        const stringPaths = Object.keys(Model.schema.paths).filter((p) => {
+            const type = Model.schema.paths[p].instance;
+            return type === "String" && !p.startsWith("_") && p !== "password";
+        });
+        if (stringPaths.length > 0) {
+            activeFilter.$or = stringPaths.map((p) => ({ [p]: searchRegex }));
         }
-
-        activeDocs = await Model.find(activeFilter)
-            .sort({ updatedAt: -1 })
-            .lean();
-    }
-
-    // 2. Fetch deleted documents from DbLogs (unless status === "active")
-    let deletedDocs = [];
-    if (status !== "active") {
-        const deleteCommits = await models.DbLogs.find({
-            affectedCollection: modelName,
-            transactionType: "delete",
-        })
-            .sort({ createdAt: -1 })
-            .lean();
-
-        const seenDocIds = new Set();
-        for (const commit of deleteCommits) {
-            const docIdStr = commit.affectedDocumentId.toString();
-            if (seenDocIds.has(docIdStr)) continue;
-            seenDocIds.add(docIdStr);
-
-            const existsInActive = await Model.exists({ _id: commit.affectedDocumentId });
-            if (!existsInActive) {
-                const title =
-                    commit.diff?.snapshot?.email ||
-                    commit.diff?.snapshot?.userName ||
-                    commit.diff?.snapshot?.fullName?.firstName ||
-                    commit.diff?.snapshot?.displayName ||
-                    commit.diff?.snapshot?.title ||
-                    docIdStr;
-
-                deletedDocs.push({
-                    _id: commit.affectedDocumentId,
-                    displayTitle: typeof title === "object" ? JSON.stringify(title) : String(title),
-                    status: "deleted",
-                    currentVersion: commit.version,
-                    updatedAt: commit.createdAt,
-                    summary: commit.summary || "Deleted document",
-                    rawDoc: commit.diff?.snapshot || {},
-                });
-            }
-        }
-
-        if (search) {
-            const searchLower = search.toLowerCase();
-            deletedDocs = deletedDocs.filter((d) => {
-                return (
-                    d.displayTitle.toLowerCase().includes(searchLower) ||
-                    d._id.toString().toLowerCase().includes(searchLower)
-                );
-            });
+        if (mongoose.Types.ObjectId.isValid(search)) {
+            activeFilter.$or = (activeFilter.$or || []).concat({ _id: new mongoose.Types.ObjectId(search) });
         }
     }
 
-    // 3. Format active documents with their version info from DbLogs
-    const formattedActive = await Promise.all(
-        activeDocs.map(async (doc) => {
-            const latestCommit = await models.DbLogs.findOne({
-                affectedCollection: modelName,
-                affectedDocumentId: doc._id,
-            })
-                .sort({ version: -1 })
-                .select("version summary createdAt")
-                .lean();
+    const fetchLatestCommitMap = async (docIds) => {
+        if (!docIds || docIds.length === 0) return new Map();
+        const latestCommits = await models.DbLogs.aggregate([
+            {
+                $match: {
+                    affectedCollection: modelName,
+                    affectedDocumentId: { $in: docIds },
+                },
+            },
+            { $sort: { version: -1 } },
+            {
+                $group: {
+                    _id: "$affectedDocumentId",
+                    version: { $first: "$version" },
+                    summary: { $first: "$summary" },
+                    createdAt: { $first: "$createdAt" },
+                },
+            },
+        ]);
+        return new Map(latestCommits.map((c) => [c._id.toString(), c]));
+    };
 
-            const title =
-                doc.email ||
-                doc.userName ||
-                doc.fullName?.firstName ||
-                doc.displayName ||
-                doc.title ||
-                doc._id.toString();
+    const formatTitle = (doc, fallbackId) => {
+        const title =
+            doc?.email ||
+            doc?.userName ||
+            doc?.fullName?.firstName ||
+            doc?.displayName ||
+            doc?.title ||
+            fallbackId;
+        return typeof title === "object" ? JSON.stringify(title) : String(title);
+    };
 
+    const formatActiveDocs = async (docs) => {
+        const commitMap = await fetchLatestCommitMap(docs.map((d) => d._id));
+        return docs.map((doc) => {
+            const latestCommit = commitMap.get(doc._id.toString());
             return {
                 _id: doc._id,
-                displayTitle: typeof title === "object" ? JSON.stringify(title) : String(title),
+                displayTitle: formatTitle(doc, doc._id.toString()),
                 status: "active",
                 currentVersion: latestCommit?.version || 1,
                 updatedAt: doc.updatedAt || doc.createdAt,
                 summary: latestCommit?.summary || "Active document",
                 rawDoc: doc,
             };
-        })
-    );
+        });
+    };
 
-    // 4. Combine based on requested status
-    let combined = [];
-    if (status === "active") combined = formattedActive;
-    else if (status === "deleted") combined = deletedDocs;
-    else combined = [...formattedActive, ...deletedDocs];
+    let activeCount = 0;
+    let deletedCount = 0;
+    let paginatedDocs = [];
 
-    combined.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+    if (status === "active") {
+        activeCount = await Model.countDocuments(activeFilter);
+        const activeDocs = await Model.find(activeFilter)
+            .sort({ updatedAt: -1 })
+            .skip(skip)
+            .limit(limit)
+            .lean();
+        paginatedDocs = await formatActiveDocs(activeDocs);
+    } else {
+        const deletedWindow = status === "deleted" ? limit : skip + limit;
+        const deletedSkip = status === "deleted" ? skip : 0;
+        const collectionName = Model.collection.collectionName;
 
-    const total = combined.length;
-    const paginatedDocs = combined.slice(skip, skip + limit);
+        const deletePipeline = [
+            {
+                $match: {
+                    affectedCollection: modelName,
+                    transactionType: "delete",
+                },
+            },
+            { $sort: { createdAt: -1 } },
+            {
+                $group: {
+                    _id: "$affectedDocumentId",
+                    version: { $first: "$version" },
+                    updatedAt: { $first: "$createdAt" },
+                    summary: { $first: "$summary" },
+                    snapshot: { $first: "$diff.snapshot" },
+                },
+            },
+            {
+                $lookup: {
+                    from: collectionName,
+                    localField: "_id",
+                    foreignField: "_id",
+                    pipeline: [{ $project: { _id: 1 } }],
+                    as: "activeMatch",
+                },
+            },
+            { $match: { activeMatch: { $eq: [] } } },
+        ];
+
+        if (search) {
+            const searchRegex = { $regex: escapedSearch, $options: "i" };
+            const orConds = [
+                { "snapshot.email": searchRegex },
+                { "snapshot.userName": searchRegex },
+                { "snapshot.fullName.firstName": searchRegex },
+                { "snapshot.displayName": searchRegex },
+                { "snapshot.title": searchRegex },
+            ];
+            if (mongoose.Types.ObjectId.isValid(search)) {
+                orConds.push({ _id: new mongoose.Types.ObjectId(search) });
+            }
+            deletePipeline.push({ $match: { $or: orConds } });
+        }
+
+        deletePipeline.push(
+            { $sort: { updatedAt: -1 } },
+            {
+                $facet: {
+                    total: [{ $count: "count" }],
+                    docs: [
+                        { $skip: deletedSkip },
+                        { $limit: deletedWindow },
+                        { $project: { activeMatch: 0 } },
+                    ],
+                },
+            }
+        );
+
+        const [aggResult] = await models.DbLogs.aggregate(deletePipeline);
+        deletedCount = aggResult?.total?.[0]?.count || 0;
+        const formattedDeleted = (aggResult?.docs || []).map((commit) => ({
+            _id: commit._id,
+            displayTitle: formatTitle(commit.snapshot, commit._id.toString()),
+            status: "deleted",
+            currentVersion: commit.version,
+            updatedAt: commit.updatedAt,
+            summary: commit.summary || "Deleted document",
+            rawDoc: commit.snapshot || {},
+        }));
+
+        if (status === "deleted") {
+            paginatedDocs = formattedDeleted;
+        } else {
+            activeCount = await Model.countDocuments(activeFilter);
+            const activeWindow = await Model.find(activeFilter)
+                .sort({ updatedAt: -1 })
+                .limit(skip + limit)
+                .select({ updatedAt: 1, createdAt: 1 })
+                .lean();
+
+            const mergedHeaders = [
+                ...activeWindow.map((doc) => ({
+                    kind: "active",
+                    _id: doc._id,
+                    sortDate: new Date(doc.updatedAt || doc.createdAt || 0).getTime(),
+                })),
+                ...formattedDeleted.map((doc) => ({
+                    kind: "deleted",
+                    doc,
+                    sortDate: new Date(doc.updatedAt || 0).getTime(),
+                })),
+            ];
+            mergedHeaders.sort((a, b) => b.sortDate - a.sortDate);
+
+            const pageSlice = mergedHeaders.slice(skip, skip + limit);
+            const neededActiveIds = pageSlice.filter((item) => item.kind === "active").map((item) => item._id);
+
+            const hydratedActiveMap = new Map();
+            if (neededActiveIds.length > 0) {
+                const fullActiveDocs = await Model.find({ _id: { $in: neededActiveIds } }).lean();
+                const formatted = await formatActiveDocs(fullActiveDocs);
+                formatted.forEach((doc) => hydratedActiveMap.set(doc._id.toString(), doc));
+            }
+
+            paginatedDocs = pageSlice
+                .map((item) => (item.kind === "active" ? hydratedActiveMap.get(item._id.toString()) : item.doc))
+                .filter(Boolean);
+        }
+    }
+
+    const total = status === "active" ? activeCount : status === "deleted" ? deletedCount : activeCount + deletedCount;
 
     res.status(200).json(
         new ApiResponse(
@@ -519,8 +666,8 @@ export const getModelDocuments = asyncHandler(async (req, res) => {
                 },
                 counts: {
                     total,
-                    active: formattedActive.length,
-                    deleted: deletedDocs.length,
+                    active: activeCount,
+                    deleted: deletedCount,
                 },
             },
             `Documents for model ${modelName} fetched successfully`
@@ -708,7 +855,7 @@ export const decryptField = asyncHandler(async (req, res) => {
     if (logId && mongoose.Types.ObjectId.isValid(logId)) {
         const reqLog = await models.RequestLog.findById(logId).lean();
         if (reqLog) {
-            logUrl = reqLog.requestUrl || "";
+            logUrl = reqLog.requestUrl || logUrl;
             const discovered = findEncryptedFieldPaths(reqLog);
             for (const item of discovered) {
                 if (item.cipherText && item.fieldName) {
@@ -785,6 +932,10 @@ export const decryptField = asyncHandler(async (req, res) => {
 
     for (const task of decryptionTasks) {
         try {
+            const trimmedCipher = String(task.cipherText || "").trim();
+            if (trimmedCipher.startsWith("enc2:") || trimmedCipher.startsWith("[ENCRYPTED:enc2:")) {
+                throw new Error("Context-bound application keys cannot be decrypted through log viewer.");
+            }
             const plainText = decryptText(task.cipherText, config.logEncryptionKey);
             decryptedResults.push({
                 fieldName: task.fieldName,
@@ -801,6 +952,8 @@ export const decryptField = asyncHandler(async (req, res) => {
         }
     }
 
+    const clientIp = getIpDetails(req).clientIp || req.ip || "";
+
     // Create a SINGLE consolidated audit log entry for this decryption operation
     const auditEntry = await models.DecryptionAuditLog.create({
         logId: logId && mongoose.Types.ObjectId.isValid(logId) ? logId : undefined,
@@ -814,7 +967,7 @@ export const decryptField = asyncHandler(async (req, res) => {
         decryptedBy: req.user._id,
         decryptedByEmail: req.user.email,
         reason: reason.trim(),
-        ipAddress: req.headers["x-forwarded-for"] || req.socket?.remoteAddress || req.ip || "",
+        ipAddress: clientIp,
         userAgent: req.headers["user-agent"] || "",
     });
 
@@ -842,7 +995,7 @@ export const getDecryptionAuditLogs = asyncHandler(async (req, res) => {
     const filter = {};
 
     if (req.query.search) {
-        const searchRegex = { $regex: req.query.search.trim(), $options: "i" };
+        const searchRegex = { $regex: escapeRegExp(req.query.search.trim()), $options: "i" };
         filter.$or = [
             { decryptedByEmail: searchRegex },
             { reason: searchRegex },

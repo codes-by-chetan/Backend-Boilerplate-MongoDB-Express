@@ -158,7 +158,7 @@ export function SystemView({ liveMetrics, token }) {
   return (
     <div className="space-y-4">
       {/* Top action row */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-bold tracking-tight">System Telemetry & V8 Metrics</h2>
           <p className="text-xs text-muted-foreground">
@@ -170,7 +170,7 @@ export function SystemView({ liveMetrics, token }) {
           size="sm"
           onClick={fetchStats}
           disabled={loading || !token}
-          className="gap-1.5 text-xs"
+          className="gap-1.5 text-xs w-full sm:w-auto"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
           <span>Refresh</span>
@@ -215,9 +215,8 @@ export function SystemView({ liveMetrics, token }) {
           </div>
           <div className="w-full bg-muted rounded-full h-1.5 mt-2 overflow-hidden">
             <div
-              className={`h-full rounded-full transition-all duration-500 ${
-                memPercent > 85 ? "bg-rose-500" : memPercent > 70 ? "bg-amber-500" : "bg-emerald-500"
-              }`}
+              className={`h-full rounded-full transition-all duration-500 ${memPercent > 85 ? "bg-rose-500" : memPercent > 70 ? "bg-amber-500" : "bg-emerald-500"
+                }`}
               style={{ width: `${Math.max(2, Math.min(100, memPercent))}%` }}
             />
           </div>
@@ -253,9 +252,8 @@ export function SystemView({ liveMetrics, token }) {
             <Database className="h-4 w-4 text-purple-500" />
           </div>
           <div className="flex items-center gap-2 mt-1">
-            <span className={`h-2.5 w-2.5 rounded-full ${
-              db?.status === "connected" ? "bg-emerald-500 animate-pulse" : "bg-amber-500"
-            }`} />
+            <span className={`h-2.5 w-2.5 rounded-full ${db?.status === "connected" ? "bg-emerald-500 animate-pulse" : "bg-amber-500"
+              }`} />
             <span className="text-lg font-bold capitalize">{db?.status || "Connected"}</span>
           </div>
           <span className="text-[10px] text-muted-foreground mt-3 block truncate font-mono">
@@ -265,11 +263,11 @@ export function SystemView({ liveMetrics, token }) {
       </div>
 
       {/* Secondary Information & Counters */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 min-w-0">
         {/* Database Collection Counters */}
-        <Card className="p-4 space-y-3">
+        <Card className="p-4 space-y-3 min-w-0">
           <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-            <Database className="h-3.5 w-3.5 text-purple-500" />
+            <Database className="h-3.5 w-3.5 text-purple-500 shrink-0" />
             <span>MongoDB Stored Records</span>
           </CardTitle>
           <div className="divide-y divide-border text-xs font-mono">
@@ -478,9 +476,8 @@ export function SystemView({ liveMetrics, token }) {
             <span className="text-[10px] uppercase font-bold text-muted-foreground block">Archival Status</span>
             <div className="flex items-center gap-2 mt-1">
               <span
-                className={`h-2.5 w-2.5 rounded-full ${
-                  archiveSettings?.enabled ? "bg-emerald-500 animate-pulse" : "bg-muted-foreground"
-                }`}
+                className={`h-2.5 w-2.5 rounded-full ${archiveSettings?.enabled ? "bg-emerald-500 animate-pulse" : "bg-muted-foreground"
+                  }`}
               />
               <span className="font-bold text-foreground capitalize">
                 {archiveSettings?.enabled ? "Daily Auto-Archival Active" : "Disabled / Inactive"}

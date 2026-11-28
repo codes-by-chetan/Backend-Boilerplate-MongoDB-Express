@@ -26,10 +26,12 @@ export function LoginModal({
   onLoginSuccess,
   initialView = "login",
 }) {
-  // Navigation tabs: "login" | "unlock" | "reset" | "support"
+  // Navigation tabs: "login" | "2fa" | "unlock" | "reset" | "support"
   const [view, setView] = useState(initialView || "login");
-  const [email, setEmail] = useState("admin@example.com");
-  const [password, setPassword] = useState("admin12345");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [tempToken, setTempToken] = useState("");
+  const [twoFactorCode, setTwoFactorCode] = useState("");
   const [unlockToken, setUnlockToken] = useState("");
   const [resetToken, setResetToken] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -113,6 +115,15 @@ export function LoginModal({
 
     try {
       const data = await api.login(email, password);
+      if (data?.data?.requires2FA && data?.data?.tempToken) {
+        setTempToken(data.data.tempToken);
+        setTwoFactorCode("");
+        setView("2fa");
+        setError("");
+        setSuccessMsg("Enter your 6-digit authenticator code or 8-character recovery code.");
+        return;
+      }
+
       const accessToken = data?.data?.accessToken || data?.data?.token;
       const refreshToken = data?.data?.refreshToken;
       const user = data?.data?.user;
@@ -132,6 +143,44 @@ export function LoginModal({
       if (err.status === 403 || err.data?.isLocked) {
         setLockoutInfo(err.data || { isLocked: true, email });
       }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Handle 2FA Step-Up Verification
+  const handleVerify2FA = async (e) => {
+    e.preventDefault();
+    if (!tempToken || !twoFactorCode.trim()) {
+      setError("Please enter your 2FA verification or recovery code.");
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setSuccessMsg("");
+
+    try {
+      const data = await api.verify2FALogin(tempToken, twoFactorCode.trim());
+      const accessToken = data?.data?.accessToken || data?.data?.token;
+      const refreshToken = data?.data?.refreshToken;
+      const user = data?.data?.user;
+      if (user && user.role !== "admin") {
+        throw new Error("Access denied: Only accounts with the Admin role are authorized to access this portal.");
+      }
+
+      setSuccessMsg("Two-factor authentication verified! Signing in...");
+      setLockoutInfo(null);
+      setTimeout(() => {
+        onLoginSuccess({ accessToken, refreshToken, user });
+        setTempToken("");
+        setTwoFactorCode("");
+        setView("login");
+        onClose();
+        setSuccessMsg("");
+      }, 500);
+    } catch (err) {
+      setError(err.message || "Invalid 2FA verification code");
     } finally {
       setLoading(false);
     }
@@ -374,6 +423,86 @@ export function LoginModal({
               </Button>
               <Button type="submit" disabled={loading}>
                 {loading ? "Authenticating..." : "Sign In"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </>
+      )}
+
+      {/* ----------------------------------------------------------------- */}
+      {/* 1B. TWO-FACTOR AUTHENTICATION VIEW                                */}
+      {/* ----------------------------------------------------------------- */}
+      {view === "2fa" && (
+        <>
+          <DialogHeader>
+            <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setTempToken("");
+                  setTwoFactorCode("");
+                  switchView("login");
+                }}
+                className="hover:text-foreground flex items-center gap-1"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>Back to Sign In</span>
+              </button>
+            </div>
+            <DialogTitle className="flex items-center gap-2">
+              <KeyRound className="h-4 w-4 text-primary" />
+              <span>Two-Factor Verification</span>
+            </DialogTitle>
+            <DialogDescription>
+              Enter the 6-digit TOTP code from your authenticator app or an 8-character recovery code.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleVerify2FA} className="space-y-4 py-3">
+            {error && (
+              <div className="flex items-center gap-2 p-3 rounded-lg border border-destructive/30 bg-destructive/10 text-destructive text-xs">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            {successMsg && (
+              <div className="flex items-center gap-2 p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-500 text-xs">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>{successMsg}</span>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                <KeyRound className="h-3 w-3 text-muted-foreground" />
+                Authenticator / Recovery Code
+              </label>
+              <Input
+                type="text"
+                placeholder="123456 or A1B2C3D4"
+                value={twoFactorCode}
+                onChange={(e) => setTwoFactorCode(e.target.value)}
+                autoFocus
+                required
+              />
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setTempToken("");
+                  setTwoFactorCode("");
+                  switchView("login");
+                }}
+                disabled={loading}
+              >
+                Back
+              </Button>
+              <Button type="submit" disabled={loading}>
+                {loading ? "Verifying..." : "Verify & Sign In"}
               </Button>
             </DialogFooter>
           </form>

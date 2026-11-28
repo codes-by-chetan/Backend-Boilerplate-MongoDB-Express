@@ -235,6 +235,7 @@ export function UsersView() {
             onRevokeSessions={handleRevokeSessions}
             pagination={pagination}
             onPageChange={(p) => fetchUsers(p, pagination.limit)}
+            onLimitChange={(l) => fetchUsers(1, l)}
           />
         </CardContent>
       </Card>

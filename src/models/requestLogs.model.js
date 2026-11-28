@@ -1,11 +1,12 @@
 import mongoose, { Schema } from "mongoose";
-import dbLogger from "../middlewares/dbLogger.middleware.js";
 
 const requestLogSchema = new Schema(
     {
         requestType: { type: String, required: true },
         requestStatus: { type: String, required: true },
         errors: { type: String },
+        errorDetails: { type: Object },
+        durationMs: { type: Number },
         ipAddress: { type: Object, required: true },
         origin: { type: String, required: true },
         requestMethod: { type: String, required: true },
@@ -14,7 +15,7 @@ const requestLogSchema = new Schema(
         requestBody: { type: Object },
         responseStatus: { type: Number },
         responseBody: { type: Object },
-        user: { type: mongoose.Schema.Types.ObjectId, ref: "User" }, // Add user field
+        user: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     },
     {
         timestamps: true,
@@ -30,8 +31,6 @@ requestLogSchema.index({ responseStatus: 1, createdAt: -1 });
 requestLogSchema.index({ requestUrl: 1, createdAt: -1 });
 // Default 7-day automatic retention index (configurable dynamically via dataRetention service)
 requestLogSchema.index({ createdAt: 1 }, { expireAfterSeconds: 7 * 24 * 60 * 60 });
-
-// requestLogSchema.pre("save", dbLogger("RequestLog"));
 
 const RequestLog = mongoose.model("RequestLog", requestLogSchema);
 export default RequestLog;

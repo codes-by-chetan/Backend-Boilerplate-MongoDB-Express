@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import DOMPurify from "dompurify";
 import { useSearchParams, useNavigate, Link } from "react-router-dom";
 import { Card, CardHeader, CardTitle, CardContent } from "../ui/card";
 import { Button } from "../ui/button";
@@ -88,6 +89,12 @@ export function LogViewerView() {
       .replace(/<\/body>/gi, "")
       .trim();
 
+    // Sanitize log HTML to permit only safe formatting spans/containers without scripts or event handlers
+    clean = DOMPurify.sanitize(clean, {
+      ALLOWED_TAGS: ["span", "div", "br", "b", "strong", "i", "em", "pre", "code"],
+      ALLOWED_ATTR: ["class", "style"],
+    });
+
     // If filter query is applied, filter matching lines
     if (filterQuery.trim()) {
       const q = filterQuery.toLowerCase();
@@ -135,34 +142,34 @@ export function LogViewerView() {
   return (
     <div className="space-y-4">
       {/* Top Action & Navigation Bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-card border border-border rounded-xl p-3.5 shadow-xs">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-card border border-border rounded-xl p-3 sm:p-3.5 shadow-xs">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <Button
             variant="outline"
             size="sm"
             onClick={() => navigate("/files")}
-            className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+            className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground shrink-0"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Log Files</span>
+            <span className="hidden sm:inline">Log Files</span>
           </Button>
 
-          <div className="h-4 w-px bg-border/80 hidden sm:block" />
+          <div className="h-4 w-px bg-border/80 hidden sm:block shrink-0" />
 
-          <div className="flex items-center gap-2">
-            <div className="flex items-center justify-center h-7 w-7 rounded-lg bg-primary/10 text-primary border border-primary/20">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center justify-center h-7 w-7 rounded-lg bg-primary/10 text-primary border border-primary/20 shrink-0">
               <Terminal className="h-3.5 w-3.5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-xs sm:text-sm font-bold text-foreground">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="font-mono text-xs sm:text-sm font-bold text-foreground truncate max-w-[140px] sm:max-w-none">
                   {title}
                 </span>
-                <Badge variant="outline" className="text-[10px] font-mono py-0 h-4">
+                <Badge variant="outline" className="text-[10px] font-mono py-0 h-4 shrink-0">
                   {lineCount} {filterQuery ? `of ${totalLines}` : ""} lines
                 </Badge>
               </div>
-              <span className="text-[11px] text-muted-foreground hidden sm:block">
+              <span className="text-[11px] text-muted-foreground hidden sm:block truncate">
                 Raw server execution and request logs
               </span>
             </div>
@@ -170,7 +177,7 @@ export function LogViewerView() {
         </div>
 
         {/* Toolbar controls */}
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
           {/* In-page filter search */}
           <div className="relative flex-1 sm:w-56 min-w-[140px]">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />

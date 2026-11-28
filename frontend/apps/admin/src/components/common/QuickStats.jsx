@@ -48,20 +48,20 @@ export function QuickStats({ liveMetrics, systemStats }) {
   };
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3 min-w-0">
       {/* 1. In-Flight Requests */}
-      <Card className={`p-3.5 flex flex-col justify-between transition-all ${
+      <Card className={`p-3 sm:p-3.5 flex flex-col justify-between transition-all min-w-0 ${
         inFlight > 0 ? "border-primary/50 bg-primary/5 shadow-sm" : ""
       }`}>
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+          <span className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground uppercase tracking-wider truncate">
             In-Flight
           </span>
-          <span className={`h-2 w-2 rounded-full ${
+          <span className={`h-2 w-2 rounded-full shrink-0 ${
             inFlight > 0 ? "bg-primary animate-ping" : "bg-muted-foreground/30"
           }`} />
         </div>
-        <div className="text-2xl font-bold font-mono tracking-tight my-1.5">
+        <div className="text-lg sm:text-xl lg:text-2xl font-bold font-mono tracking-tight my-1 sm:my-1.5 truncate">
           {inFlight}
         </div>
         <div className="text-[10px] text-muted-foreground truncate">
@@ -70,14 +70,14 @@ export function QuickStats({ liveMetrics, systemStats }) {
       </Card>
 
       {/* 2. Total Requests */}
-      <Card className="p-3.5 flex flex-col justify-between">
+      <Card className="p-3 sm:p-3.5 flex flex-col justify-between min-w-0">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+          <span className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground uppercase tracking-wider truncate">
             Total Calls
           </span>
-          <Rocket className="h-3.5 w-3.5 text-primary" />
+          <Rocket className="h-3.5 w-3.5 text-primary shrink-0" />
         </div>
-        <div className="text-2xl font-bold font-mono tracking-tight my-1.5">
+        <div className="text-lg sm:text-xl lg:text-2xl font-bold font-mono tracking-tight my-1 sm:my-1.5 truncate">
           {totalReq}
         </div>
         <div className="text-[10px] text-muted-foreground truncate">
@@ -92,18 +92,18 @@ export function QuickStats({ liveMetrics, systemStats }) {
       </Card>
 
       {/* 3. Host Machine RAM */}
-      <Card className="p-3.5 flex flex-col justify-between">
+      <Card className="p-3 sm:p-3.5 flex flex-col justify-between min-w-0">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+          <span className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground uppercase tracking-wider truncate">
             Host RAM
           </span>
-          <HardDrive className="h-3.5 w-3.5 text-emerald-500" />
+          <HardDrive className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
         </div>
-        <div className="text-xl font-bold font-mono tracking-tight my-1.5">
+        <div className="text-[13px] sm:text-base lg:text-lg xl:text-xl font-bold font-mono tracking-tight my-1 sm:my-1.5 truncate">
           {hostRamUsed ? `${hostRamUsed} / ${hostRamTotal}` : "—"}{" "}
           <span className="text-xs font-medium text-muted-foreground">GB</span>
         </div>
-        <div className="space-y-1">
+        <div className="space-y-1 min-w-0">
           <div className="w-full bg-muted rounded-full h-1 overflow-hidden">
             <div
               className={`h-full rounded-full transition-all duration-500 ${getUsageColor(hostRamPercent)}`}
@@ -117,18 +117,18 @@ export function QuickStats({ liveMetrics, systemStats }) {
       </Card>
 
       {/* 4. Node Process RAM */}
-      <Card className="p-3.5 flex flex-col justify-between">
+      <Card className="p-3 sm:p-3.5 flex flex-col justify-between min-w-0">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+          <span className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground uppercase tracking-wider truncate">
             Node RSS
           </span>
-          <Cpu className="h-3.5 w-3.5 text-sky-500" />
+          <Cpu className="h-3.5 w-3.5 text-sky-500 shrink-0" />
         </div>
-        <div className="text-xl font-bold font-mono tracking-tight my-1.5">
+        <div className="text-base sm:text-lg lg:text-xl font-bold font-mono tracking-tight my-1 sm:my-1.5 truncate">
           {nodeRss}{" "}
           <span className="text-xs font-medium text-muted-foreground">MB</span>
         </div>
-        <div className="space-y-1">
+        <div className="space-y-1 min-w-0">
           <div className="w-full bg-muted rounded-full h-1 overflow-hidden">
             <div
               className="h-full rounded-full bg-sky-500 transition-all duration-500"
@@ -142,14 +142,14 @@ export function QuickStats({ liveMetrics, systemStats }) {
       </Card>
 
       {/* 5. Server & Host Uptime */}
-      <Card className="p-3.5 flex flex-col justify-between col-span-2 sm:col-span-1">
+      <Card className="p-3 sm:p-3.5 flex flex-col justify-between col-span-2 sm:col-span-1 min-w-0">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+          <span className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground uppercase tracking-wider truncate">
             Uptime
           </span>
-          <Clock className="h-3.5 w-3.5 text-amber-500" />
+          <Clock className="h-3.5 w-3.5 text-amber-500 shrink-0" />
         </div>
-        <div className="text-xl font-bold font-mono tracking-tight my-1.5">
+        <div className="text-base sm:text-lg lg:text-xl font-bold font-mono tracking-tight my-1 sm:my-1.5 truncate">
           {formatUptime(liveMetrics?.uptimeSeconds || systemStats?.host?.uptimeSeconds || systemStats?.uptime || 0)}
         </div>
         <div className="text-[10px] text-muted-foreground truncate">

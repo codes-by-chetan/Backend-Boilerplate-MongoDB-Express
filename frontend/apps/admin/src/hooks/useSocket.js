@@ -17,8 +17,20 @@ export function useSocket(token) {
   }, [streamPaused]);
 
   useEffect(() => {
-    // In Vite dev or production, connect to current host origin
+    if (!token) {
+      setSocketConnected(false);
+      setLiveStream([]);
+      setLiveMetrics({
+        inFlightRequests: 0,
+        totalRequests: 0,
+        activeSockets: 0,
+      });
+      return undefined;
+    }
+
+    // In Vite dev or production, connect only when authenticated as admin
     const socket = io({
+      auth: { token },
       transports: ["websocket", "polling"],
     });
 
@@ -45,13 +57,23 @@ export function useSocket(token) {
     socket.on("request:start", (data) => {
       setLiveMetrics((prev) => ({
         ...prev,
-        inFlightRequests: data.inFlightRequests || prev.inFlightRequests + 1,
+        inFlightRequests:
+          typeof data?.inFlightRequests === "number"
+            ? data.inFlightRequests
+            : Math.max(0, (prev.inFlightRequests || 0) + 1),
       }));
     });
 
     socket.on("request:finish", (data) => {
       if (data?.metrics) {
         setLiveMetrics((prev) => ({ ...prev, ...data.metrics }));
+      } else if (typeof data?.inFlightRequests === "number") {
+        setLiveMetrics((prev) => ({ ...prev, inFlightRequests: data.inFlightRequests }));
+      } else {
+        setLiveMetrics((prev) => ({
+          ...prev,
+          inFlightRequests: Math.max(0, (prev.inFlightRequests || 1) - 1),
+        }));
       }
       if (!streamPausedRef.current) {
         setLiveStream((prev) => [data, ...prev.slice(0, 99)]);
