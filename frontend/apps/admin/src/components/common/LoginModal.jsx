@@ -66,7 +66,7 @@ export function LoginModal({
         if (rem > 0) setResetCooldown(rem);
         else localStorage.removeItem(RESET_COOLDOWN_KEY);
       }
-    } catch (_) {}
+    } catch (_) { }
   }, []);
 
   // Unlock cooldown ticker
