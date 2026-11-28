@@ -1,3 +1,4 @@
 {
-    "ignore": ["cache/*", "images/*", "*.log", "public/*"]
+    "watch": ["src"],
+    "ignore": ["cache/*", "data/*", "images/*", "logs/*", "*.log", "public/*", "frontend/*", "tests/*"]
 }
