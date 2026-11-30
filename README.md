@@ -462,26 +462,26 @@ flowchart TD
     Client["Client / Attacker (Browser, curl, Botnet)"] --> L1["Layer 1: Network & Middleware Rate Limiter"]
     
     subgraph S1["Layer 1: IP Sliding Window"]
-        L1 -->|Exceeds Hits/Min| Block429["HTTP 429: Too Many Requests (Retry-After Header)"]
-        L1 -->|Within Quota| L2["Layer 2: Target Cooldown Guardrail"]
+        L1 -->|"Exceeds Hits/Min"| Block429["HTTP 429: Too Many Requests (Retry-After Header)"]
+        L1 -->|"Within Quota"| L2["Layer 2: Target Cooldown Guardrail"]
     end
     
     subgraph S2["Layer 2: Per-Account Cooldown"]
-        L2 -->|Email Sent < 60s ago| Cooldown429["HTTP 429: Cooldown Active (waitSecs remaining)"]
-        L2 -->|Cooldown Expired or First Hit| L3["Layer 3: Authentication & Lockout Engine"]
+        L2 -->|"Email Sent < 60s ago"| Cooldown429["HTTP 429: Cooldown Active (waitSecs remaining)"]
+        L2 -->|"Cooldown Expired or First Hit"| L3["Layer 3: Authentication & Lockout Engine"]
     end
     
     subgraph S3["Layer 3: Intrusion Detection & Lockout"]
-        L3 -->|Password Incorrect (Attempts 1 & 2)| Warn401["HTTP 401: Failed Attempt (X attempts remaining)"]
-        L3 -->|Password Incorrect (Attempt 3)| Lock403["HTTP 403: 24-Hour Account Lockout + Security Forensic Email"]
-        L3 -->|Password Correct & Not Locked| Auth200["HTTP 200: Access Token (15m) + Refresh Token (7d)"]
+        L3 -->|"Password Incorrect (Attempts 1 & 2)"| Warn401["HTTP 401: Failed Attempt (X attempts remaining)"]
+        L3 -->|"Password Incorrect (Attempt 3)"| Lock403["HTTP 403: 24-Hour Account Lockout + Security Forensic Email"]
+        L3 -->|"Password Correct & Not Locked"| Auth200["HTTP 200: Access Token (15m) + Refresh Token (7d)"]
     end
 
     subgraph S4["Layer 4: Self-Service Cryptographic Unlock"]
         Lock403 -.-> UnlockFlow["User receives email with single-use crypto token"]
         UnlockFlow --> ValidateToken{"Validate Token & Expiration"}
-        ValidateToken -->|Valid & < 1h| ResetCounters["Reset failedLoginAttempts = 0, lockUntil = null"]
-        ValidateToken -->|Invalid or Expired| RejectToken["HTTP 400 Bad Request"]
+        ValidateToken -->|"Valid & < 1h"| ResetCounters["Reset failedLoginAttempts = 0, lockUntil = null"]
+        ValidateToken -->|"Invalid or Expired"| RejectToken["HTTP 400 Bad Request"]
     end
 ```
 
