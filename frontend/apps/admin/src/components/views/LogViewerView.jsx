@@ -182,6 +182,9 @@ export function LogViewerView() {
           <div className="relative flex-1 sm:w-56 min-w-[140px]">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
             <Input
+              id="log-filter-input"
+              name="logFilter"
+              aria-label="Filter log lines"
               value={filterQuery}
               onChange={(e) => setFilterQuery(e.target.value)}
               placeholder="Filter log lines..."
@@ -189,6 +192,8 @@ export function LogViewerView() {
             />
             {filterQuery && (
               <button
+                type="button"
+                aria-label="Clear log filter"
                 onClick={() => setFilterQuery("")}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground hover:text-foreground"
               >

@@ -7,6 +7,7 @@ import getHostIpAddress from "./hostIP.js";
 import { sendMail, sendTestMail } from "./mailer.js";
 import pick from "./pick.js";
 import cryptoUtil from "./crypto.util.js";
+import requestContextUtil, { resolveRequestOrigin, parseClientBrowserInfo } from "./requestContext.util.js";
 
 const utils = {
     ApiError,
@@ -19,6 +20,7 @@ const utils = {
     sendTestMail,
     pick,
     cryptoUtil,
+    requestContextUtil,
 };
 
 export {
@@ -32,6 +34,9 @@ export {
     sendTestMail,
     pick,
     cryptoUtil,
+    requestContextUtil,
+    resolveRequestOrigin,
+    parseClientBrowserInfo,
 };
 
 export default utils;

@@ -61,17 +61,17 @@ export function HistoryModal({
   return (
     <Dialog open={!!historyDoc} onClose={onClose} className="max-w-4xl">
       <DialogHeader>
-        <DialogTitle className="flex items-center gap-2">
-          <History className="h-4 w-4 text-primary" />
+        <DialogTitle className="flex items-center gap-2 flex-wrap min-w-0">
+          <History className="h-4 w-4 text-primary shrink-0" />
           <span>Document Revision Timeline</span>
         </DialogTitle>
-        <DialogDescription>
+        <DialogDescription className="break-all">
           Model: <strong className="text-foreground">{historyDoc.modelName}</strong> | ID:{" "}
           <span className="font-mono text-foreground">{historyDoc.docId}</span>
         </DialogDescription>
       </DialogHeader>
 
-      <div className="py-3 space-y-4">
+      <div className="py-3 space-y-4 min-w-0">
         {error && (
           <div className="flex items-center gap-2 p-3 rounded-lg border border-destructive/30 bg-destructive/10 text-destructive text-xs">
             <AlertCircle className="h-4 w-4 shrink-0" />
@@ -88,7 +88,7 @@ export function HistoryModal({
             No version commits recorded for this document.
           </div>
         ) : (
-          <div className="space-y-3 max-h-[500px] overflow-y-auto pr-1">
+          <div className="space-y-3 max-h-[500px] overflow-y-auto pr-1 min-w-0">
             <div className="text-xs text-muted-foreground">
               Showing <strong>{commits.length}</strong> sequential revision(s):
             </div>
@@ -96,14 +96,15 @@ export function HistoryModal({
             {commits.map((commit) => (
               <div
                 key={commit._id || commit.version}
-                className="p-3.5 rounded-lg border border-border bg-card space-y-2 text-xs transition-colors hover:border-border/80"
+                className="p-3.5 rounded-lg border border-border bg-card space-y-2 text-xs transition-colors hover:border-border/80 min-w-0"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Badge variant="get" className="text-xs px-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap min-w-0">
+                    <Badge variant="get" className="text-xs px-2 shrink-0">
                       v{commit.version}
                     </Badge>
                     <Badge
+                      className="shrink-0"
                       variant={
                         commit.transactionType === "insert"
                           ? "success"
@@ -116,12 +117,12 @@ export function HistoryModal({
                     >
                       {(commit.transactionType || "UPDATE").toUpperCase()}
                     </Badge>
-                    <span className="font-semibold text-foreground">
+                    <span className="font-semibold text-foreground truncate min-w-0">
                       {commit.summary || commit.transactionDetails || "Document mutation"}
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap shrink-0">
                     <Button
                       variant="outline"
                       size="sm"
@@ -156,18 +157,18 @@ export function HistoryModal({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1">
-                  <span>Author: {commit.user?.email || "System"}</span>
-                  <span>{new Date(commit.createdAt || commit.timestamp).toLocaleString()}</span>
+                <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1 flex-wrap gap-1 min-w-0">
+                  <span className="truncate">Author: {commit.user?.email || "System"}</span>
+                  <span className="shrink-0">{new Date(commit.createdAt || commit.timestamp).toLocaleString()}</span>
                 </div>
 
                 {/* Diff tree if available */}
                 {commit.diff?.changes?.length > 0 && (
                   <div className="mt-2 pt-2 border-t border-border/60 font-mono text-[11px] space-y-1">
                     {commit.diff.changes.map((ch, idx) => (
-                      <div key={idx} className="flex items-start gap-1.5 p-1 rounded bg-muted/40">
+                      <div key={idx} className="flex items-start gap-1.5 p-1 rounded bg-muted/40 min-w-0">
                         <span
-                          className={`px-1 rounded font-bold text-[10px] ${
+                          className={`px-1 rounded font-bold text-[10px] shrink-0 ${
                             ch.type === "added"
                               ? "text-emerald-500"
                               : ch.type === "modified"
@@ -177,9 +178,9 @@ export function HistoryModal({
                         >
                           {ch.type === "added" ? "+" : ch.type === "modified" ? "~" : "-"}
                         </span>
-                        <span className="font-semibold text-foreground">{ch.field}: </span>
+                        <span className="font-semibold text-foreground shrink-0">{ch.field}: </span>
                         {ch.type === "modified" ? (
-                          <span className="truncate">
+                          <span className="truncate min-w-0 flex-1">
                             <span className="text-rose-500 line-through">
                               {JSON.stringify(ch.oldValue)}
                             </span>
@@ -189,11 +190,11 @@ export function HistoryModal({
                             </span>
                           </span>
                         ) : ch.type === "added" ? (
-                          <span className="text-emerald-500 truncate">
+                          <span className="text-emerald-500 truncate min-w-0 flex-1">
                             {JSON.stringify(ch.newValue)}
                           </span>
                         ) : (
-                          <span className="text-rose-500 line-through truncate">
+                          <span className="text-rose-500 line-through truncate min-w-0 flex-1">
                             {JSON.stringify(ch.oldValue)}
                           </span>
                         )}

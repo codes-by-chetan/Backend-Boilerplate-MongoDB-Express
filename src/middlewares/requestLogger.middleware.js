@@ -9,6 +9,7 @@ import config from "../config/env.config.js";
 import getIpDetails from "../utils/getIpDetails.js";
 import { recordRequestStart, recordRequestFinish } from "../sockets/socket.js";
 import { secureSanitize } from "../utils/crypto.util.js";
+import { resolveRequestOrigin, parseClientBrowserInfo } from "../utils/requestContext.util.js";
 
 const FILE_STREAM_CONTENT_TYPE_RE =
     /^(?:application\/(?:pdf|octet-stream|zip|gzip|x-tar|x-gzip|vnd\.|msword|javascript)|text\/(?:html|csv|css|javascript|xml)|application\/xml|image\/|video\/|audio\/|font\/)/i;
@@ -382,6 +383,17 @@ const requestLoggerMiddleware = async (req, res, next) => {
 
     req.ipDetails = getIpDetails(req);
     const clientIp = req.ipDetails?.clientIp || req.ip || "Unknown";
+    const resolvedOrigin = resolveRequestOrigin(req, { fallback: "Unknown" });
+    const rawUserAgent = req.headers["user-agent"] || "Unknown";
+    const browserInfo = parseClientBrowserInfo(req);
+    const compactClientInfo = {
+        browser: browserInfo.browser,
+        browserVersion: browserInfo.browserVersion,
+        os: browserInfo.os,
+        osVersion: browserInfo.osVersion,
+        device: browserInfo.device,
+        isBrowser: browserInfo.isBrowser,
+    };
 
     // Broadcast request start to real-time admin monitoring
     recordRequestStart({
@@ -389,7 +401,10 @@ const requestLoggerMiddleware = async (req, res, next) => {
         method: req.method,
         url: req.originalUrl,
         ip: clientIp,
-        origin: req.headers.origin || "Unknown",
+        origin: resolvedOrigin,
+        userAgent: rawUserAgent,
+        browser: browserInfo.label,
+        clientInfo: compactClientInfo,
         startTime: start,
         userId,
     });
@@ -484,7 +499,10 @@ const requestLoggerMiddleware = async (req, res, next) => {
             url: req.originalUrl,
             path: req.originalUrl,
             ip: clientIp,
-            userAgent: req.headers["user-agent"] || "Unknown",
+            origin: resolvedOrigin,
+            userAgent: rawUserAgent,
+            browser: browserInfo.label,
+            clientInfo: compactClientInfo,
             statusCode: effectiveStatusCode,
             durationMs,
             responseTime: durationMs,
@@ -581,7 +599,10 @@ const requestLoggerMiddleware = async (req, res, next) => {
                 errorDetails: sanitizedErrorDetails,
                 durationMs,
                 ipAddress: req.ipDetails,
-                origin: req.headers.origin || "Unknown",
+                origin: resolvedOrigin,
+                userAgent: rawUserAgent,
+                browser: browserInfo.label,
+                clientInfo: compactClientInfo,
                 requestMethod: req.method,
                 requestUrl: req.originalUrl,
                 requestHeaders: sanitizedHeaders,

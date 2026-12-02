@@ -9,6 +9,9 @@ const requestLogSchema = new Schema(
         durationMs: { type: Number },
         ipAddress: { type: Object, required: true },
         origin: { type: String, required: true },
+        userAgent: { type: String },
+        browser: { type: String },
+        clientInfo: { type: Object },
         requestMethod: { type: String, required: true },
         requestUrl: { type: String, required: true },
         requestHeaders: { type: Object },
@@ -29,6 +32,9 @@ requestLogSchema.index({ requestStatus: 1, createdAt: -1 });
 requestLogSchema.index({ requestMethod: 1, createdAt: -1 });
 requestLogSchema.index({ responseStatus: 1, createdAt: -1 });
 requestLogSchema.index({ requestUrl: 1, createdAt: -1 });
+requestLogSchema.index({ origin: 1, createdAt: -1 });
+requestLogSchema.index({ browser: 1, createdAt: -1 });
+requestLogSchema.index({ durationMs: -1, createdAt: -1 });
 // Default 7-day automatic retention index (configurable dynamically via dataRetention service)
 requestLogSchema.index({ createdAt: 1 }, { expireAfterSeconds: 7 * 24 * 60 * 60 });
 

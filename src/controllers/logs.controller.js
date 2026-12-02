@@ -13,6 +13,7 @@ import { decryptText, findEncryptedFieldPaths } from "../utils/crypto.util.js";
 import config from "../config/env.config.js";
 import services from "../services/index.js";
 import getIpDetails from "../utils/getIpDetails.js";
+import { resolveRequestOrigin } from "../utils/requestContext.util.js";
 
 const logsDirectory = path.join(process.cwd(), "logs");
 const safeLogFileNamePattern = /^logs-\d{4}-\d{2}-\d{2}\.html$/;
@@ -282,6 +283,12 @@ export const getDbRequestLogs = asyncHandler(async (req, res) => {
         andConditions.push({
             $or: [
                 { requestUrl: searchRegex },
+                { origin: searchRegex },
+                { browser: searchRegex },
+                { userAgent: searchRegex },
+                { "clientInfo.browser": searchRegex },
+                { "clientInfo.os": searchRegex },
+                { "requestHeaders.user-agent": searchRegex },
                 { "ipAddress.clientIp": searchRegex },
                 { errors: searchRegex },
                 { "errorDetails.name": searchRegex },
@@ -307,7 +314,16 @@ export const getDbRequestLogs = asyncHandler(async (req, res) => {
         }
     }
 
-    const allowedSortFields = ["createdAt", "responseStatus", "requestMethod", "requestUrl", "requestType"];
+    const allowedSortFields = [
+        "createdAt",
+        "responseStatus",
+        "durationMs",
+        "requestMethod",
+        "requestUrl",
+        "requestType",
+        "origin",
+        "browser",
+    ];
     const sortBy = allowedSortFields.includes(req.query.sortBy) ? req.query.sortBy : "createdAt";
     const order = req.query.order === "asc" ? 1 : -1;
     const sort = { [sortBy]: order };
@@ -824,7 +840,7 @@ export const rollbackDocument = asyncHandler(async (req, res) => {
     const userContext = {
         user: req.user?._id || null,
         ipAddress: req.ip || null,
-        origin: req.get("origin") || null,
+        origin: resolveRequestOrigin(req, { fallback: null }),
     };
 
     const result = await Model.rollbackDocToVersion(documentId, targetVersion, userContext);

@@ -4,6 +4,7 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Badge } from "../ui/badge";
 import { ShieldCheck, Search, RefreshCw } from "lucide-react";
+import { Pagination } from "../common/Pagination";
 
 export function DecryptionAuditModal({
   isOpen,
@@ -32,8 +33,8 @@ export function DecryptionAuditModal({
       </DialogHeader>
 
       <div className="py-3 space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <div className="relative w-64">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="relative w-full sm:w-64">
             <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
             <Input
               placeholder="Filter by admin, reason, URL..."
@@ -137,13 +138,22 @@ export function DecryptionAuditModal({
         </div>
       </div>
 
-      <DialogFooter className="flex items-center justify-between sm:justify-between w-full pt-2">
-        <span className="text-xs text-muted-foreground">
-          Total Records: <strong className="text-foreground">{auditPagination.total}</strong>
+      <DialogFooter className="flex flex-col-reverse sm:flex-row sm:items-center justify-between sm:justify-between w-full gap-2 pt-2">
+        <span className="text-xs text-muted-foreground text-center sm:text-left">
+          Showing page {auditPagination.page} of {auditPagination.totalPages || 1} ({auditPagination.total} total)
         </span>
-        <Button variant="outline" size="sm" onClick={onClose} className="h-8 text-xs">
-          Close
-        </Button>
+        <div className="flex items-center justify-center sm:justify-end gap-2">
+          {auditPagination.totalPages > 1 && (
+            <Pagination
+              pagination={auditPagination}
+              onPageChange={fetchAuditLogs}
+              buttonsOnly
+            />
+          )}
+          <Button variant="outline" size="sm" onClick={onClose} className="h-8 text-xs">
+            Close
+          </Button>
+        </div>
       </DialogFooter>
     </Dialog>
   );

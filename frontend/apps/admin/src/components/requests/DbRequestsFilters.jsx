@@ -25,7 +25,7 @@ export function DbRequestsFilters({
         <div className="relative flex-1 sm:w-60 min-w-[140px]">
           <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
           <Input
-            placeholder="Search URL, IP, errors..."
+            placeholder="Search URL, IP, origin, browser, errors..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-8 h-8 text-xs"
@@ -103,7 +103,7 @@ export function DbRequestsFilters({
           size="sm"
           onClick={onRefresh}
           disabled={loading}
-          className="h-8 text-xs gap-1.5"
+          className="h-8 px-2.5 sm:px-3 text-xs gap-1.5"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
           <span>Refresh</span>
