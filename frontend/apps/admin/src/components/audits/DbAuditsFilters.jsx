@@ -78,7 +78,7 @@ export function DbAuditsFilters({
         size="sm"
         onClick={onRefresh}
         disabled={loading}
-        className="h-8 text-xs gap-1.5"
+        className="h-8 text-xs gap-1.5 self-start sm:self-auto"
       >
         <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
         <span>Refresh</span>

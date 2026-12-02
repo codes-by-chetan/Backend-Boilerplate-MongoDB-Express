@@ -5,6 +5,7 @@ import { Badge } from "../ui/badge";
 import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../ui/dialog";
 import { JsonViewer } from "../common/JsonViewer";
 import { ErrorDetailsCallout } from "../common/ErrorDetailsCallout";
+import { UserAgentBadge, UserAgentCallout } from "../common/UserAgentHighlight";
 import { Pagination } from "../common/Pagination";
 import {
   IpHistoryPanel,
@@ -40,7 +41,12 @@ import {
   Loader2,
 } from "lucide-react";
 import { api } from "../../api/client";
-import { findEncryptedFieldPaths } from "../../lib/utils";
+import {
+  findEncryptedFieldPaths,
+  extractRequestBrowser,
+  extractRequestOrigin,
+  formatRequestDuration,
+} from "../../lib/utils";
 import { GitHubArchiveModal } from "../modals/GitHubArchiveModal";
 import { DecryptionReasonModal } from "../modals/DecryptionReasonModal";
 import { DecryptionAuditModal } from "../modals/DecryptionAuditModal";
@@ -896,6 +902,8 @@ export function ArchiveExplorerView() {
                   <th className="py-2.5 px-3">Method</th>
                   <th className="py-2.5 px-3">Status</th>
                   <th className="py-2.5 px-3">Request URL / Route</th>
+                  <th className="py-2.5 px-3">Duration</th>
+                  <th className="py-2.5 px-3">User Agent / Browser</th>
                   <th className="py-2.5 px-3">Client IP</th>
                   <th className="py-2.5 px-3">Origin / Host</th>
                   <th className="py-2.5 px-3 text-right">Actions</th>
@@ -904,14 +912,14 @@ export function ArchiveExplorerView() {
               <tbody className="divide-y divide-border font-mono">
                 {executing ? (
                   <tr>
-                    <td colSpan={7} className="py-8 text-center text-muted-foreground">
+                    <td colSpan={9} className="py-8 text-center text-muted-foreground">
                       <RefreshCw className="h-5 w-5 animate-spin mx-auto mb-2 text-primary" />
                       <span>Evaluating query filter...</span>
                     </td>
                   </tr>
                 ) : logs.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-8 text-center text-muted-foreground font-sans text-xs">
+                    <td colSpan={9} className="py-8 text-center text-muted-foreground font-sans text-xs">
                       No logs matched the current MongoDB filter or date selection.
                     </td>
                   </tr>
@@ -921,6 +929,8 @@ export function ArchiveExplorerView() {
                       ? new Date(row.createdAt).toLocaleTimeString()
                       : "-";
                     const ip = row.ipAddress?.clientIp || row.ipAddress || "-";
+                    const origin = extractRequestOrigin(row);
+                    const duration = formatRequestDuration(row);
 
                     return (
                       <tr
@@ -963,11 +973,27 @@ export function ArchiveExplorerView() {
                         <td className="py-2.5 px-3 text-foreground font-medium truncate max-w-[280px]" title={row.requestUrl}>
                           {row.requestUrl}
                         </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap text-[11px]">
+                          {duration.ms !== null ? (
+                            <span
+                              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${duration.badgeClass}`}
+                              title={duration.label}
+                            >
+                              <Clock className="h-2.5 w-2.5 shrink-0" />
+                              <span>{duration.shortLabel}</span>
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <UserAgentBadge record={row} showRawSnippet />
+                        </td>
                         <td className="py-2.5 px-3 text-muted-foreground whitespace-nowrap text-[11px]">
                           {typeof ip === "object" ? JSON.stringify(ip) : ip}
                         </td>
-                        <td className="py-2.5 px-3 text-muted-foreground truncate max-w-[140px]" title={row.origin}>
-                          {row.origin || "-"}
+                        <td className="py-2.5 px-3 text-muted-foreground truncate max-w-[160px]" title={origin}>
+                          {origin || "-"}
                         </td>
                         <td className="py-2.5 px-3 text-right whitespace-nowrap">
                           <div className="flex items-center justify-end gap-1">
@@ -1115,18 +1141,46 @@ export function ArchiveExplorerView() {
         </DialogHeader>
 
         <div className="py-2 space-y-3">
-          <div className="p-2.5 rounded bg-muted/40 border border-border flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="text-muted-foreground text-[10px] uppercase font-bold">Client IP</span>
-              <span className="font-mono font-semibold">{selectedDocIp || "Unknown"}</span>
-            </div>
-            <IpHistoryTriggerButton
-              ip={selectedDocIp}
-              open={archiveIpHistory.open}
-              loading={archiveIpHistory.loading}
-              onClick={archiveIpHistory.toggle}
-            />
-          </div>
+          {(() => {
+            const docOrigin = extractRequestOrigin(selectedDoc);
+            const docBrowser = extractRequestBrowser(selectedDoc);
+            const docDuration = formatRequestDuration(selectedDoc);
+            return (
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+                <div className="p-2.5 rounded bg-muted/40 border border-border min-w-0">
+                  <span className="text-muted-foreground block text-[10px] uppercase font-bold">Duration</span>
+                  <span className="font-mono font-semibold truncate block" title={docDuration.label}>
+                    {docDuration.ms !== null ? docDuration.label : "Not recorded"}
+                  </span>
+                </div>
+                <div className="p-2.5 rounded bg-muted/40 border border-border flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="text-muted-foreground block text-[10px] uppercase font-bold">Client IP</span>
+                    <span className="font-mono font-semibold truncate block">{selectedDocIp || "Unknown"}</span>
+                  </div>
+                  <IpHistoryTriggerButton
+                    ip={selectedDocIp}
+                    open={archiveIpHistory.open}
+                    loading={archiveIpHistory.loading}
+                    onClick={archiveIpHistory.toggle}
+                  />
+                </div>
+                <div className="p-2.5 rounded bg-muted/40 border border-border min-w-0">
+                  <span className="text-muted-foreground block text-[10px] uppercase font-bold">Origin</span>
+                  <span className="font-mono font-semibold truncate block" title={docOrigin}>{docOrigin}</span>
+                </div>
+                <div className="p-2.5 rounded bg-muted/40 border border-border min-w-0" title={docBrowser.userAgent || docBrowser.label}>
+                  <span className="text-muted-foreground block text-[10px] uppercase font-bold">Browser</span>
+                  <span className="font-mono font-semibold truncate block">{docBrowser.label}</span>
+                  {docBrowser.subtitle && (
+                    <span className="text-[10px] text-muted-foreground truncate block">{docBrowser.subtitle}</span>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
+          <UserAgentCallout record={selectedDoc} />
 
           <IpHistoryPanel
             history={archiveIpHistory}
@@ -1139,7 +1193,7 @@ export function ArchiveExplorerView() {
           <JsonViewer data={selectedDoc} title="MongoDB Log Document Snapshot" />
         </div>
 
-        <DialogFooter className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2 w-full">
+        <DialogFooter className="flex flex-col-reverse sm:flex-row sm:items-center justify-between sm:justify-between gap-2 w-full">
           <div>
             {hasEncryptedFields(selectedDoc) && (
               <Button

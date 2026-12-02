@@ -81,10 +81,10 @@ export function UserSessionsModal({
                         : "border-border bg-card/60 hover:bg-card"
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-3">
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 min-w-0">
+                      <div className="flex items-start gap-2.5 sm:gap-3 min-w-0 flex-1">
                         <div
-                          className={`p-2 rounded-md ${
+                          className={`p-2 rounded-md shrink-0 ${
                             s.isCurrentSession
                               ? "bg-purple-500/10 text-purple-500"
                               : "bg-muted text-muted-foreground"
@@ -97,22 +97,22 @@ export function UserSessionsModal({
                           )}
                         </div>
 
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-xs font-semibold text-foreground">
+                        <div className="space-y-1 min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap min-w-0">
+                            <span className="text-xs font-semibold text-foreground truncate">
                               {s.deviceInfo?.browser || "Web Browser"} on{" "}
                               {s.deviceInfo?.os || "Unknown OS"}
                             </span>
                             {s.isCurrentSession && (
                               <Badge
                                 variant="outline"
-                                className="text-[10px] px-1.5 py-0 border-purple-500/50 bg-purple-500/10 text-purple-500"
+                                className="text-[10px] px-1.5 py-0 border-purple-500/50 bg-purple-500/10 text-purple-500 shrink-0"
                               >
                                 Current Session
                               </Badge>
                             )}
                             <span
-                              className={`text-[10px] font-medium flex items-center gap-1 ${
+                              className={`text-[10px] font-medium flex items-center gap-1 shrink-0 ${
                                 s.isActive
                                   ? "text-emerald-500"
                                   : "text-muted-foreground"
@@ -129,15 +129,15 @@ export function UserSessionsModal({
                             </span>
                           </div>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-0.5 text-[11px] text-muted-foreground font-mono">
-                            <div>IP: {s.ipAddress || "127.0.0.1"}</div>
-                            <div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-0.5 text-[11px] text-muted-foreground font-mono min-w-0">
+                            <div className="truncate">IP: {s.ipAddress || "127.0.0.1"}</div>
+                            <div className="truncate">
                               Logged in:{" "}
                               {s.loginAt
                                 ? new Date(s.loginAt).toLocaleString()
                                 : "—"}
                             </div>
-                            <div className="sm:col-span-2 text-muted-foreground/70 text-[10px]">
+                            <div className="sm:col-span-2 text-muted-foreground/70 text-[10px] truncate">
                               Expires:{" "}
                               {s.expiresAt
                                 ? new Date(s.expiresAt).toLocaleString()
@@ -147,7 +147,7 @@ export function UserSessionsModal({
                         </div>
                       </div>
 
-                      <div>
+                      <div className="self-end sm:self-center shrink-0">
                         {s.isCurrentSession ? (
                           <span className="text-[10px] text-muted-foreground italic px-2 py-1">
                             Current Device
@@ -179,7 +179,7 @@ export function UserSessionsModal({
         )}
       </div>
 
-      <DialogFooter className="pt-2 flex items-center justify-between sm:justify-between w-full">
+      <DialogFooter className="pt-2 flex flex-col-reverse sm:flex-row sm:items-center justify-between sm:justify-between gap-2 w-full">
         <div>
           {sessionsData?.activeSessionsCount > 0 && (
             <Button

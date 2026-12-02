@@ -4,14 +4,16 @@ import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { JsonViewer } from "../common/JsonViewer";
 import { ErrorDetailsCallout } from "../common/ErrorDetailsCallout";
+import { UserAgentCallout } from "../common/UserAgentHighlight";
 import {
   IpHistoryPanel,
   IpHistoryTriggerButton,
   extractRequestClientIp,
   useIpHistory,
 } from "../common/IpHistoryPanel";
-import { KeyRound, Loader2 } from "lucide-react";
+import { KeyRound, Loader2, Clock } from "lucide-react";
 import { getMethodVariant, getStatusVariant } from "../requests/DbRequestsTable";
+import { extractRequestBrowser, extractRequestOrigin, formatRequestDuration } from "../../lib/utils";
 
 export function RequestInspectModal({
   selectedRow,
@@ -29,6 +31,9 @@ export function RequestInspectModal({
 
   const method = selectedRow.requestMethod || selectedRow.method || "GET";
   const status = selectedRow.responseStatus || selectedRow.statusCode || 200;
+  const browserInfo = extractRequestBrowser(selectedRow);
+  const origin = extractRequestOrigin(selectedRow);
+  const duration = formatRequestDuration(selectedRow);
 
   return (
     <Dialog open={isOpen} onClose={onClose} className="max-w-3xl">
@@ -38,6 +43,15 @@ export function RequestInspectModal({
             {method}
           </Badge>
           <span className="font-mono text-xs sm:text-sm break-all min-w-0 flex-1">{selectedRow.requestUrl || selectedRow.url}</span>
+          {duration.ms !== null && (
+            <span
+              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-mono font-semibold shrink-0 ${duration.badgeClass}`}
+              title={`Processing time: ${duration.label}`}
+            >
+              <Clock className="h-3 w-3 shrink-0" />
+              <span>{duration.shortLabel}</span>
+            </span>
+          )}
           <Badge variant={getStatusVariant(status)} className="shrink-0">
             {status}
           </Badge>
@@ -68,10 +82,27 @@ export function RequestInspectModal({
       <div className="space-y-4 py-3">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
           <div className="p-2 rounded bg-muted/40 border border-border">
+            <span className="text-muted-foreground block text-[10px] uppercase font-bold">Duration</span>
+            <span className="font-mono font-semibold block truncate" title={duration.label}>
+              {duration.ms !== null ? duration.label : "Not recorded"}
+            </span>
+          </div>
+          <div className="p-2 rounded bg-muted/40 border border-border">
             <span className="text-muted-foreground block text-[10px] uppercase font-bold">Status</span>
             <span className="font-mono font-semibold">{selectedRow.requestStatus || "Completed"}</span>
           </div>
           <div className="p-2 rounded bg-muted/40 border border-border">
+            <span className="text-muted-foreground block text-[10px] uppercase font-bold">Origin</span>
+            <span className="font-mono font-semibold truncate block" title={origin}>{origin}</span>
+          </div>
+          <div className="p-2 rounded bg-muted/40 border border-border" title={browserInfo.userAgent || browserInfo.label}>
+            <span className="text-muted-foreground block text-[10px] uppercase font-bold">Browser</span>
+            <span className="font-mono font-semibold truncate block">{browserInfo.label}</span>
+            {browserInfo.subtitle && (
+              <span className="text-[10px] text-muted-foreground truncate block">{browserInfo.subtitle}</span>
+            )}
+          </div>
+          <div className="p-2 rounded bg-muted/40 border border-border sm:col-span-2">
             <span className="text-muted-foreground block text-[10px] uppercase font-bold">Client IP</span>
             <div className="flex items-center justify-between gap-1.5 mt-0.5 flex-wrap">
               <span className="font-mono font-semibold truncate">{clientIp || "Unknown"}</span>
@@ -91,11 +122,13 @@ export function RequestInspectModal({
           </div>
           <div className="p-2 rounded bg-muted/40 border border-border">
             <span className="text-muted-foreground block text-[10px] uppercase font-bold">Type</span>
-            <span className="font-mono font-semibold">
+            <span className="font-mono font-semibold truncate block">
               {selectedRow.requestType || "REST"}
             </span>
           </div>
         </div>
+
+        <UserAgentCallout record={selectedRow} />
 
         <IpHistoryPanel
           history={ipHistory}

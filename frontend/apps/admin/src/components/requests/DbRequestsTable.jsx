@@ -2,7 +2,9 @@ import React from "react";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Pagination } from "../common/Pagination";
-import { Eye } from "lucide-react";
+import { Eye, Clock } from "lucide-react";
+import { extractRequestOrigin, formatRequestDuration } from "../../lib/utils";
+import { UserAgentBadge } from "../common/UserAgentHighlight";
 
 export const getMethodVariant = (method = "GET") => {
   const m = (method || "GET").toLowerCase();
@@ -36,8 +38,11 @@ export function DbRequestsTable({
               <th className="py-2.5 px-4">Method</th>
               <th className="py-2.5 px-4">Status</th>
               <th className="py-2.5 px-4">URL</th>
+              <th className="py-2.5 px-4">Duration</th>
+              <th className="py-2.5 px-4">User Agent / Browser</th>
+              <th className="py-2.5 px-4 hidden lg:table-cell">Origin</th>
               <th className="py-2.5 px-4">Client IP</th>
-              <th className="py-2.5 px-4">User</th>
+              <th className="py-2.5 px-4 hidden md:table-cell">User</th>
               <th className="py-2.5 px-4">Timestamp</th>
               <th className="py-2.5 px-4 text-right">Action</th>
             </tr>
@@ -45,13 +50,13 @@ export function DbRequestsTable({
           <tbody className="divide-y divide-border">
             {loading ? (
               <tr>
-                <td colSpan={7} className="py-12 text-center text-muted-foreground">
+                <td colSpan={10} className="py-12 text-center text-muted-foreground">
                   Loading database request records...
                 </td>
               </tr>
             ) : logs.length === 0 ? (
               <tr>
-                <td colSpan={7} className="py-12 text-center text-muted-foreground">
+                <td colSpan={10} className="py-12 text-center text-muted-foreground">
                   No request records found in database matching your filter.
                 </td>
               </tr>
@@ -62,6 +67,8 @@ export function DbRequestsTable({
                 const status = row.responseStatus || row.statusCode || row.requestStatus || 200;
                 const ip = typeof row.ipAddress === "object" ? row.ipAddress?.clientIp || "127.0.0.1" : row.ipAddress || row.ip || "127.0.0.1";
                 const userEmail = row.user?.email || (typeof row.user === "string" ? row.user : "Guest");
+                const origin = extractRequestOrigin(row);
+                const duration = formatRequestDuration(row);
 
                 return (
                   <tr
@@ -81,10 +88,29 @@ export function DbRequestsTable({
                     <td className="py-2 px-4 font-semibold text-foreground max-w-md xl:max-w-xl truncate" title={url}>
                       {url}
                     </td>
+                    <td className="py-2 px-4 whitespace-nowrap">
+                      {duration.ms !== null ? (
+                        <span
+                          className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${duration.badgeClass}`}
+                          title={duration.label}
+                        >
+                          <Clock className="h-2.5 w-2.5 shrink-0" />
+                          <span>{duration.shortLabel}</span>
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-mono text-muted-foreground">—</span>
+                      )}
+                    </td>
+                    <td className="py-2 px-4">
+                      <UserAgentBadge record={row} showRawSnippet />
+                    </td>
+                    <td className="py-2 px-4 hidden lg:table-cell text-muted-foreground max-w-[180px] truncate" title={origin}>
+                      {origin}
+                    </td>
                     <td className="py-2 px-4 whitespace-nowrap text-muted-foreground">
                       {ip}
                     </td>
-                    <td className="py-2 px-4 whitespace-nowrap text-muted-foreground">
+                    <td className="py-2 px-4 hidden md:table-cell whitespace-nowrap text-muted-foreground">
                       {userEmail}
                     </td>
                     <td className="py-2 px-4 whitespace-nowrap text-muted-foreground text-[11px]">

@@ -271,70 +271,70 @@ export function SystemView({ liveMetrics, token }) {
             <span>MongoDB Stored Records</span>
           </CardTitle>
           <div className="divide-y divide-border text-xs font-mono">
-            <div className="py-2 flex justify-between items-center">
-              <span className="text-muted-foreground">Total Users:</span>
+            <div className="py-2 flex justify-between items-center gap-2 min-w-0">
+              <span className="text-muted-foreground shrink-0">Total Users:</span>
               <span className="font-bold text-foreground">{db?.totalUsers || 0}</span>
             </div>
-            <div className="py-2 flex justify-between items-center">
-              <span className="text-muted-foreground">HTTP Request Logs:</span>
+            <div className="py-2 flex justify-between items-center gap-2 min-w-0">
+              <span className="text-muted-foreground shrink-0">HTTP Request Logs:</span>
               <span className="font-bold text-foreground">{db?.totalRequestLogs || 0}</span>
             </div>
-            <div className="py-2 flex justify-between items-center">
-              <span className="text-muted-foreground">Audit Trail Commits:</span>
+            <div className="py-2 flex justify-between items-center gap-2 min-w-0">
+              <span className="text-muted-foreground shrink-0">Audit Trail Commits:</span>
               <span className="font-bold text-foreground">{db?.totalDbLogs || 0}</span>
             </div>
           </div>
         </Card>
 
         {/* Node Process Runtime */}
-        <Card className="p-4 space-y-3">
+        <Card className="p-4 space-y-3 min-w-0">
           <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-            <Server className="h-3.5 w-3.5 text-primary" />
+            <Server className="h-3.5 w-3.5 text-primary shrink-0" />
             <span>Node Process Details</span>
           </CardTitle>
           <div className="divide-y divide-border text-xs font-mono">
-            <div className="py-2 flex justify-between">
-              <span className="text-muted-foreground">PID:</span>
+            <div className="py-2 flex justify-between items-center gap-2 min-w-0">
+              <span className="text-muted-foreground shrink-0">PID:</span>
               <span className="font-semibold">{nodeProc?.pid || "-"}</span>
             </div>
-            <div className="py-2 flex justify-between">
-              <span className="text-muted-foreground">Node Version:</span>
+            <div className="py-2 flex justify-between items-center gap-2 min-w-0">
+              <span className="text-muted-foreground shrink-0">Node Version:</span>
               <span className="font-semibold">{nodeProc?.nodeVersion || "-"}</span>
             </div>
 
-            <div className="py-2 flex justify-between">
-              <span className="text-muted-foreground">Process Uptime:</span>
+            <div className="py-2 flex justify-between items-center gap-2 min-w-0">
+              <span className="text-muted-foreground shrink-0">Process Uptime:</span>
               <span className="font-semibold">{formatUptime(nodeProc?.uptimeSeconds || 0)}</span>
             </div>
-            <div className="py-2 flex justify-between">
-              <span className="text-muted-foreground">% of Host RAM:</span>
+            <div className="py-2 flex justify-between items-center gap-2 min-w-0">
+              <span className="text-muted-foreground shrink-0">% of Host RAM:</span>
               <span className="font-semibold">{nodeProc?.percentOfHostRam || 0}%</span>
             </div>
           </div>
         </Card>
 
         {/* Host Machine Details */}
-        <Card className="p-4 space-y-3">
+        <Card className="p-4 space-y-3 min-w-0">
           <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-            <Cpu className="h-3.5 w-3.5 text-sky-500" />
+            <Cpu className="h-3.5 w-3.5 text-sky-500 shrink-0" />
             <span>Host Architecture</span>
           </CardTitle>
           <div className="divide-y divide-border text-xs font-mono">
-            <div className="py-2 flex justify-between">
-              <span className="text-muted-foreground">Hostname:</span>
-              <span className="font-semibold truncate max-w-[150px]">{host?.hostname || "localhost"}</span>
+            <div className="py-2 flex justify-between items-center gap-2 min-w-0">
+              <span className="text-muted-foreground shrink-0">Hostname:</span>
+              <span className="font-semibold truncate max-w-[150px] text-right">{host?.hostname || "localhost"}</span>
             </div>
-            <div className="py-2 flex justify-between">
-              <span className="text-muted-foreground">Platform / OS:</span>
-              <span className="font-semibold">{host?.platform || "linux"} ({host?.arch || "x64"})</span>
+            <div className="py-2 flex justify-between items-center gap-2 min-w-0">
+              <span className="text-muted-foreground shrink-0">Platform / OS:</span>
+              <span className="font-semibold truncate text-right">{host?.platform || "linux"} ({host?.arch || "x64"})</span>
             </div>
-            <div className="py-2 flex justify-between">
-              <span className="text-muted-foreground">Host Uptime:</span>
-              <span className="font-semibold">{formatUptime(host?.uptimeSeconds || 0)}</span>
+            <div className="py-2 flex justify-between items-center gap-2 min-w-0">
+              <span className="text-muted-foreground shrink-0">Host Uptime:</span>
+              <span className="font-semibold shrink-0">{formatUptime(host?.uptimeSeconds || 0)}</span>
             </div>
-            <div className="py-2 flex justify-between">
-              <span className="text-muted-foreground">CPU Model:</span>
-              <span className="font-semibold text-[10px] truncate max-w-[140px]" title={host?.cpuModel}>
+            <div className="py-2 flex justify-between items-center gap-2 min-w-0">
+              <span className="text-muted-foreground shrink-0">CPU Model:</span>
+              <span className="font-semibold text-[10px] truncate min-w-0 flex-1 text-right" title={host?.cpuModel}>
                 {host?.cpuModel || "x86_64"}
               </span>
             </div>
@@ -471,22 +471,22 @@ export function SystemView({ liveMetrics, token }) {
           </div>
         </div>
 
-        <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
-          <div className="p-3 rounded-lg border border-border/60 bg-muted/20">
-            <span className="text-[10px] uppercase font-bold text-muted-foreground block">Archival Status</span>
-            <div className="flex items-center gap-2 mt-1">
+        <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono min-w-0">
+          <div className="p-3 rounded-lg border border-border/60 bg-muted/20 min-w-0">
+            <span className="text-[10px] uppercase font-bold text-muted-foreground block truncate">Archival Status</span>
+            <div className="flex items-center gap-2 mt-1 min-w-0">
               <span
-                className={`h-2.5 w-2.5 rounded-full ${archiveSettings?.enabled ? "bg-emerald-500 animate-pulse" : "bg-muted-foreground"
+                className={`h-2.5 w-2.5 rounded-full shrink-0 ${archiveSettings?.enabled ? "bg-emerald-500 animate-pulse" : "bg-muted-foreground"
                   }`}
               />
-              <span className="font-bold text-foreground capitalize">
+              <span className="font-bold text-foreground capitalize truncate">
                 {archiveSettings?.enabled ? "Daily Auto-Archival Active" : "Disabled / Inactive"}
               </span>
             </div>
           </div>
 
-          <div className="p-3 rounded-lg border border-border/60 bg-muted/20">
-            <span className="text-[10px] uppercase font-bold text-muted-foreground block">Target Repository</span>
+          <div className="p-3 rounded-lg border border-border/60 bg-muted/20 min-w-0">
+            <span className="text-[10px] uppercase font-bold text-muted-foreground block truncate">Target Repository</span>
             <span className="font-bold text-foreground mt-1 block truncate">
               {archiveSettings?.owner && archiveSettings?.repo
                 ? `${archiveSettings.owner}/${archiveSettings.repo} (${archiveSettings.branch || "main"})`
@@ -494,9 +494,9 @@ export function SystemView({ liveMetrics, token }) {
             </span>
           </div>
 
-          <div className="p-3 rounded-lg border border-border/60 bg-muted/20">
-            <span className="text-[10px] uppercase font-bold text-muted-foreground block">Last Archived Date</span>
-            <span className="font-bold text-foreground mt-1 block">
+          <div className="p-3 rounded-lg border border-border/60 bg-muted/20 min-w-0">
+            <span className="text-[10px] uppercase font-bold text-muted-foreground block truncate">Last Archived Date</span>
+            <span className="font-bold text-foreground mt-1 block truncate">
               {archiveSettings?.lastArchivedDate || "No archives recorded yet"}
             </span>
           </div>

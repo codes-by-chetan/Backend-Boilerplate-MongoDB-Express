@@ -1096,11 +1096,21 @@ class LogArchiveService {
                 const ip = (doc.ipAddress?.clientIp || "").toLowerCase();
                 const err = (doc.errors || "").toLowerCase();
                 const email = (doc.user?.email || "").toLowerCase();
+                const origin = (doc.origin || "").toLowerCase();
+                const browser = (doc.browser || "").toLowerCase();
+                const clientBrowser = (doc.clientInfo?.browser || "").toLowerCase();
+                const clientOs = (doc.clientInfo?.os || "").toLowerCase();
+                const userAgent = (doc.userAgent || doc.requestHeaders?.["user-agent"] || "").toLowerCase();
                 return (
                     url.includes(lowerSearch) ||
                     ip.includes(lowerSearch) ||
                     err.includes(lowerSearch) ||
-                    email.includes(lowerSearch)
+                    email.includes(lowerSearch) ||
+                    origin.includes(lowerSearch) ||
+                    browser.includes(lowerSearch) ||
+                    clientBrowser.includes(lowerSearch) ||
+                    clientOs.includes(lowerSearch) ||
+                    userAgent.includes(lowerSearch)
                 );
             });
         }

@@ -110,7 +110,7 @@ export function UserTable({
                         <span className="truncate max-w-[180px]">{u.email}</span>
                         <button
                           onClick={() => onCopy && onCopy(u.email, u.id)}
-                          className="text-muted-foreground hover:text-foreground transition-colors p-0.5"
+                          className="text-muted-foreground hover:text-foreground transition-colors p-0.5 cursor-pointer"
                           title="Copy email"
                         >
                           {copiedId === u.id ? (

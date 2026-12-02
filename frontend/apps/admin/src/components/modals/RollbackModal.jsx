@@ -55,7 +55,7 @@ export function RollbackModal({ rollbackTarget, onClose, onSuccess }) {
             </>
           )}
         </DialogTitle>
-        <DialogDescription>
+        <DialogDescription className="break-all">
           Target: <strong className="text-foreground">{rollbackTarget.title}</strong> (
           {rollbackTarget.modelName})
         </DialogDescription>

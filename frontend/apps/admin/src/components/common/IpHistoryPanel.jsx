@@ -4,6 +4,8 @@ import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { JsonViewer } from "./JsonViewer";
 import { getMethodVariant, getStatusVariant } from "../requests/DbRequestsTable";
+import { extractRequestOrigin, formatRequestDuration } from "../../lib/utils";
+import { UserAgentBadge } from "./UserAgentHighlight";
 import {
   History,
   Loader2,
@@ -386,6 +388,8 @@ export function IpHistoryPanel({ history, currentRequestId, onInspectLog }) {
             const isCurrent = Boolean(currentRequestId && row._id && row._id === currentRequestId);
             const method = row.requestMethod || row.method || "GET";
             const status = row.responseStatus ?? row.statusCode ?? 200;
+            const origin = extractRequestOrigin(row);
+            const duration = formatRequestDuration(row);
 
             return (
               <div key={rowKey} className="text-xs">
@@ -411,6 +415,11 @@ export function IpHistoryPanel({ history, currentRequestId, onInspectLog }) {
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0 text-[10px] text-muted-foreground">
+                    {duration.ms !== null && (
+                      <span className="font-mono font-semibold text-foreground" title={duration.label}>
+                        {duration.shortLabel}
+                      </span>
+                    )}
                     <span className="hidden sm:inline">
                       {row.createdAt ? new Date(row.createdAt).toLocaleString() : "-"}
                     </span>
@@ -419,10 +428,12 @@ export function IpHistoryPanel({ history, currentRequestId, onInspectLog }) {
                 </div>
 
                 {isExpanded && (
-                  <div className="px-3 pb-3 pt-1 bg-muted/20 border-t border-border/40 space-y-2">
+                  <div className="px-3 pb-3 pt-1.5 bg-muted/20 border-t border-border/40 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                       <span className="text-muted-foreground font-mono">
                         Status: <strong className="text-foreground">{row.requestStatus || "Completed"}</strong>
+                        {" • "}
+                        Origin: <strong className="text-foreground">{origin}</strong>
                         {" • "}
                         User: <strong className="text-foreground">{row.user?.email || "Guest"}</strong>
                       </span>
@@ -442,6 +453,7 @@ export function IpHistoryPanel({ history, currentRequestId, onInspectLog }) {
                         </Button>
                       )}
                     </div>
+                    <UserAgentBadge record={row} showRawSnippet />
                     {row.errors && (
                       <div className="p-2 rounded border border-destructive/30 bg-destructive/10 text-destructive text-[11px] font-mono">
                         {row.errors}

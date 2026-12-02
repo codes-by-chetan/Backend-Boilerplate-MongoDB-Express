@@ -19,7 +19,13 @@ export function UsersView() {
     managerCount: 0,
     userCount: 0,
   });
-  const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0, limit: 20 });
+  const [pagination, setPagination] = useState({
+    page: 1,
+    totalPages: 1,
+    total: 0,
+    totalItems: 0,
+    limit: 20,
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
@@ -63,6 +69,7 @@ export function UsersView() {
           limit: data.pagination.limit,
           totalPages: data.pagination.totalPages || 1,
           total: data.pagination.total || 0,
+          totalItems: data.pagination.total || 0,
         });
       }
     } catch (err) {
@@ -235,7 +242,10 @@ export function UsersView() {
             onRevokeSessions={handleRevokeSessions}
             pagination={pagination}
             onPageChange={(p) => fetchUsers(p, pagination.limit)}
-            onLimitChange={(l) => fetchUsers(1, l)}
+            onLimitChange={(l) => {
+              setPagination((prev) => ({ ...prev, limit: l, page: 1 }));
+              fetchUsers(1, l);
+            }}
           />
         </CardContent>
       </Card>

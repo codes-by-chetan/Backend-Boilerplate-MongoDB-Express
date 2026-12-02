@@ -6,12 +6,14 @@ import { Card, CardHeader, CardTitle, CardContent } from "../ui/card";
 import { Dialog, DialogHeader, DialogTitle, DialogDescription } from "../ui/dialog";
 import { JsonViewer } from "../common/JsonViewer";
 import { ErrorDetailsCallout } from "../common/ErrorDetailsCallout";
+import { UserAgentBadge, UserAgentCallout } from "../common/UserAgentHighlight";
 import {
   IpHistoryPanel,
   IpHistoryTriggerButton,
   extractRequestClientIp,
   useIpHistory,
 } from "../common/IpHistoryPanel";
+import { extractRequestBrowser, extractRequestOrigin, formatRequestDuration } from "../../lib/utils";
 import {
   Play,
   Pause,
@@ -38,11 +40,15 @@ export function StreamView({
 
   const filteredStream = useMemo(() => {
     return liveStream.filter((item) => {
+      const q = search.toLowerCase();
       const matchesSearch =
         !search ||
-        item.path?.toLowerCase().includes(search.toLowerCase()) ||
-        item.method?.toLowerCase().includes(search.toLowerCase()) ||
+        item.path?.toLowerCase().includes(q) ||
+        item.method?.toLowerCase().includes(q) ||
         item.ip?.includes(search) ||
+        item.origin?.toLowerCase().includes(q) ||
+        item.browser?.toLowerCase().includes(q) ||
+        item.userAgent?.toLowerCase().includes(q) ||
         String(item.statusCode).includes(search);
 
       const status = Number(item.statusCode);
@@ -179,16 +185,19 @@ export function StreamView({
                   </div>
 
                   <div className="flex items-center gap-2 sm:gap-4 text-muted-foreground shrink-0 text-[10px] sm:text-[11px]">
+                    <div className="hidden lg:block">
+                      <UserAgentBadge record={item} compact />
+                    </div>
+                    <span className="hidden xl:inline font-mono max-w-[140px] truncate" title={extractRequestOrigin(item)}>
+                      {extractRequestOrigin(item)}
+                    </span>
                     <span className="hidden md:inline font-mono">{item.ip || "Unknown"}</span>
                     <span className="flex items-center gap-1 font-semibold text-foreground">
                       <Clock className="h-3 w-3 text-muted-foreground" />
-                      {typeof item.durationMs === "number"
-                        ? `${Math.round(item.durationMs)}ms`
-                        : typeof item.responseTime === "number"
-                          ? `${Math.round(item.responseTime)}ms`
-                          : typeof item.duration === "number"
-                            ? `${Math.round(item.duration)}ms`
-                            : "< 1ms"}
+                      {(() => {
+                        const dur = formatRequestDuration(item);
+                        return dur.ms !== null ? dur.shortLabel : "< 1ms";
+                      })()}
                     </span>
                     <span className="text-[10px] hidden xs:inline">
                       {new Date(item.timestamp || Date.now()).toLocaleTimeString()}
@@ -202,7 +211,11 @@ export function StreamView({
       </Card>
 
       {/* Detail Inspector Modal */}
-      {selectedRequest && (
+      {selectedRequest && (() => {
+        const streamBrowser = extractRequestBrowser(selectedRequest);
+        const streamOrigin = extractRequestOrigin(selectedRequest);
+        const streamDuration = formatRequestDuration(selectedRequest);
+        return (
         <Dialog open={!!selectedRequest} onClose={() => setSelectedRequest(null)} className="max-w-3xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 flex-wrap min-w-0">
@@ -210,6 +223,15 @@ export function StreamView({
                 {selectedRequest.method}
               </Badge>
               <span className="font-mono text-xs sm:text-sm break-all min-w-0 flex-1">{selectedRequest.path || selectedRequest.url}</span>
+              {streamDuration.ms !== null && (
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-mono font-semibold shrink-0 ${streamDuration.badgeClass}`}
+                  title={`Processing time: ${streamDuration.label}`}
+                >
+                  <Clock className="h-3 w-3 shrink-0" />
+                  <span>{streamDuration.shortLabel}</span>
+                </span>
+              )}
               <Badge variant={getStatusVariant(selectedRequest.statusCode)} className="shrink-0">
                 {selectedRequest.statusCode}
               </Badge>
@@ -221,10 +243,25 @@ export function StreamView({
 
           <div className="space-y-4 py-3">
             {/* Quick stats grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
               <div className="p-2 rounded bg-muted/40 border border-border">
                 <span className="text-muted-foreground block text-[10px] uppercase font-bold">Duration</span>
-                <span className="font-mono font-semibold">{selectedRequest.durationMs ?? selectedRequest.responseTime ?? selectedRequest.duration ?? 0} ms</span>
+                <span className="font-mono font-semibold block truncate" title={streamDuration.label}>
+                  {streamDuration.ms !== null ? streamDuration.label : "0 ms"}
+                </span>
+              </div>
+              <div className="p-2 rounded bg-muted/40 border border-border">
+                <span className="text-muted-foreground block text-[10px] uppercase font-bold">Origin</span>
+                <span className="font-mono font-semibold truncate block" title={streamOrigin}>
+                  {streamOrigin}
+                </span>
+              </div>
+              <div className="p-2 rounded bg-muted/40 border border-border" title={streamBrowser.userAgent || streamBrowser.label}>
+                <span className="text-muted-foreground block text-[10px] uppercase font-bold">Browser</span>
+                <span className="font-mono font-semibold truncate block">{streamBrowser.label}</span>
+                {streamBrowser.subtitle && (
+                  <span className="text-[10px] text-muted-foreground truncate block">{streamBrowser.subtitle}</span>
+                )}
               </div>
               <div className="p-2 rounded bg-muted/40 border border-border">
                 <span className="text-muted-foreground block text-[10px] uppercase font-bold">Client IP</span>
@@ -243,12 +280,12 @@ export function StreamView({
                 <span className="font-mono font-semibold">{selectedRequest.statusCode}</span>
               </div>
               <div className="p-2 rounded bg-muted/40 border border-border">
-                <span className="text-muted-foreground block text-[10px] uppercase font-bold">User Agent</span>
-                <span className="font-mono text-[11px] truncate block" title={selectedRequest.userAgent}>
-                  {selectedRequest.userAgent || "Unknown"}
-                </span>
+                <span className="text-muted-foreground block text-[10px] uppercase font-bold">Result</span>
+                <span className="font-mono font-semibold">{selectedRequest.isError ? "Failed" : "Successful"}</span>
               </div>
             </div>
+
+            <UserAgentCallout record={selectedRequest} />
 
             <IpHistoryPanel
               history={ipHistory}
@@ -281,7 +318,8 @@ export function StreamView({
             <JsonViewer data={selectedRequest} title="Complete Telemetry Object" />
           </div>
         </Dialog>
-      )}
+        );
+      })()}
     </div>
   );
 }

@@ -56,9 +56,9 @@ export function CompareModal({ compareDoc, onClose }) {
 
       <div className="py-3 space-y-4">
         {/* Version Selector Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg border border-border bg-muted/20">
-          <div className="flex items-center gap-2 text-xs">
-            <span className="font-semibold">Base:</span>
+        <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg border border-border bg-muted/20 min-w-0">
+          <div className="flex items-center gap-2 text-xs flex-wrap min-w-0">
+            <span className="font-semibold shrink-0">Base:</span>
             <Select
               value={v1}
               onChange={(e) => {
@@ -66,7 +66,7 @@ export function CompareModal({ compareDoc, onClose }) {
                 setV1(val);
                 executeCompare(val, v2);
               }}
-              className="h-8 text-xs font-semibold"
+              className="h-8 text-xs font-semibold min-w-[90px]"
             >
               {Array.from({ length: maxVersion }, (_, i) => i + 1).map((v) => (
                 <option key={v} value={v}>
@@ -75,9 +75,9 @@ export function CompareModal({ compareDoc, onClose }) {
               ))}
             </Select>
 
-            <ArrowRightLeft className="h-4 w-4 text-muted-foreground mx-1" />
+            <ArrowRightLeft className="h-4 w-4 text-muted-foreground mx-0.5 shrink-0" />
 
-            <span className="font-semibold">Target:</span>
+            <span className="font-semibold shrink-0">Target:</span>
             <Select
               value={v2}
               onChange={(e) => {
@@ -85,7 +85,7 @@ export function CompareModal({ compareDoc, onClose }) {
                 setV2(val);
                 executeCompare(v1, val);
               }}
-              className="h-8 text-xs font-semibold"
+              className="h-8 text-xs font-semibold min-w-[90px]"
             >
               {Array.from({ length: maxVersion }, (_, i) => i + 1).map((v) => (
                 <option key={v} value={v}>
@@ -98,13 +98,13 @@ export function CompareModal({ compareDoc, onClose }) {
               size="sm"
               onClick={() => executeCompare(v1, v2)}
               disabled={loading}
-              className="h-8 text-xs ml-2"
+              className="h-8 text-xs shrink-0"
             >
               {loading ? "Diffing..." : "Compare"}
             </Button>
           </div>
 
-          <div className="flex items-center gap-1 border border-border rounded-md p-0.5 bg-background">
+          <div className="flex items-center gap-1 border border-border rounded-md p-0.5 bg-background shrink-0">
             <button
               onClick={() => setViewTab("diff")}
               className={`flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium transition-colors ${
@@ -146,13 +146,13 @@ export function CompareModal({ compareDoc, onClose }) {
             Select versions above to compute diff.
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-3 min-w-0">
             {/* Stats summary banner */}
-            <div className="flex items-center gap-3 text-xs">
-              <Badge variant="success">+{compareData.diff?.addedCount || 0} Added</Badge>
-              <Badge variant="warning">~{compareData.diff?.modifiedCount || 0} Modified</Badge>
-              <Badge variant="destructive">-{compareData.diff?.deletedCount || 0} Deleted</Badge>
-              <span className="text-muted-foreground text-[11px] ml-1">
+            <div className="flex items-center gap-2 text-xs flex-wrap min-w-0">
+              <Badge variant="success" className="shrink-0">+{compareData.diff?.addedCount || 0} Added</Badge>
+              <Badge variant="warning" className="shrink-0">~{compareData.diff?.modifiedCount || 0} Modified</Badge>
+              <Badge variant="destructive" className="shrink-0">-{compareData.diff?.deletedCount || 0} Deleted</Badge>
+              <span className="text-muted-foreground text-[11px] truncate">
                 {compareData.diff?.summary || `${compareData.diff?.totalChanges || 0} total change(s)`}
               </span>
             </div>
@@ -180,7 +180,7 @@ export function CompareModal({ compareDoc, onClose }) {
                       >
                         {ch.type === "added" ? "+ Added" : ch.type === "modified" ? "~ Modified" : "- Deleted"}
                       </span>
-                      <div className="flex-1 overflow-hidden">
+                      <div className="flex-1 overflow-hidden min-w-0">
                         <span className="font-semibold text-foreground">{ch.field}: </span>
                         {ch.type === "modified" ? (
                           <div className="mt-1 space-y-0.5">
