@@ -104,6 +104,8 @@ app.use((req, res, next) => {
 app.use(logger.requestLogger);
 app.use(cookieparser());
 app.use(middlewares.requestLoggerMiddleware);
+// Public `.env` decoy route (serves anti-scanner text message before dotfile blocking)
+app.use(middlewares.envDecoyMiddleware);
 app.use(middlewares.securityShieldMiddleware);
 app.use(corsConfig);
 app.use(express.json({ limit: "50mb" }));

@@ -10,6 +10,10 @@ import getIpDetails from "../utils/getIpDetails.js";
 import { recordRequestStart, recordRequestFinish } from "../sockets/socket.js";
 import { secureSanitize } from "../utils/crypto.util.js";
 import { resolveRequestOrigin, parseClientBrowserInfo } from "../utils/requestContext.util.js";
+import {
+    classifySecurityThreat,
+    getSuspiciousReasonLabel,
+} from "./securityShield.middleware.js";
 
 const FILE_STREAM_CONTENT_TYPE_RE =
     /^(?:application\/(?:pdf|octet-stream|zip|gzip|x-tar|x-gzip|vnd\.|msword|javascript)|text\/(?:html|csv|css|javascript|xml)|application\/xml|image\/|video\/|audio\/|font\/)/i;
@@ -395,6 +399,8 @@ const requestLoggerMiddleware = async (req, res, next) => {
         isBrowser: browserInfo.isBrowser,
     };
 
+    const initialSuspiciousReason = classifySecurityThreat(req.originalUrl || req.url);
+
     // Broadcast request start to real-time admin monitoring
     recordRequestStart({
         id: reqId,
@@ -405,6 +411,9 @@ const requestLoggerMiddleware = async (req, res, next) => {
         userAgent: rawUserAgent,
         browser: browserInfo.label,
         clientInfo: compactClientInfo,
+        isSuspicious: Boolean(initialSuspiciousReason),
+        suspiciousReason: initialSuspiciousReason,
+        suspiciousLabel: initialSuspiciousReason ? getSuspiciousReasonLabel(initialSuspiciousReason) : null,
         startTime: start,
         userId,
     });
@@ -492,6 +501,25 @@ const requestLoggerMiddleware = async (req, res, next) => {
             req,
         });
 
+        const fallbackThreatReason = classifySecurityThreat(req.originalUrl || req.url);
+        const suspiciousActivity = req.suspiciousActivity || null;
+        const isSuspicious = Boolean(suspiciousActivity?.isSuspicious || fallbackThreatReason);
+        const suspiciousReason = suspiciousActivity?.reason || fallbackThreatReason || null;
+        const suspiciousLabel = isSuspicious ? getSuspiciousReasonLabel(suspiciousReason) : null;
+        const suspiciousDetails = isSuspicious
+            ? {
+                  reason: suspiciousReason,
+                  label: suspiciousLabel,
+                  category:
+                      suspiciousActivity?.category ||
+                      (suspiciousReason === "env_honeypot_probe" ? "env_honeypot" : "security_shield"),
+                  rateLimited: Boolean(suspiciousActivity?.rateLimited || effectiveStatusCode === 429),
+                  ...(Number.isFinite(suspiciousActivity?.strikeCount)
+                      ? { strikeCount: suspiciousActivity.strikeCount }
+                      : {}),
+              }
+            : null;
+
         // Broadcast finish event to real-time admin monitoring (always decrements in-flight counter)
         recordRequestFinish({
             id: reqId,
@@ -509,6 +537,10 @@ const requestLoggerMiddleware = async (req, res, next) => {
             isError,
             errorMessage,
             errorDetails,
+            isSuspicious,
+            suspiciousReason,
+            suspiciousLabel,
+            suspiciousDetails,
             finishTime: Date.now(),
             timestamp: Date.now(),
             userId,
@@ -520,7 +552,8 @@ const requestLoggerMiddleware = async (req, res, next) => {
         }
 
         // Storage Optimization Guard: Skip persisting successful high-frequency uptime checks and polling routes
-        if (!isError) {
+        // Suspicious probes and errors (>= 400) are ALWAYS stored unless throttled by skipDbRequestLog.
+        if (!isError && !isSuspicious) {
             const cleanUrl = (req.originalUrl || "").split("?")[0];
             const isNoisyUptimeOrPoll =
                 cleanUrl === "/" ||
@@ -609,6 +642,9 @@ const requestLoggerMiddleware = async (req, res, next) => {
                 requestBody: finalRequestBody,
                 responseStatus: effectiveStatusCode,
                 responseBody: finalResponseBody,
+                isSuspicious,
+                suspiciousReason,
+                suspiciousDetails,
                 user: userId,
                 createdAt: new Date(),
             });

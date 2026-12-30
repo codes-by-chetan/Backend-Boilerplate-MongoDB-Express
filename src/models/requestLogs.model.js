@@ -18,6 +18,9 @@ const requestLogSchema = new Schema(
         requestBody: { type: Object },
         responseStatus: { type: Number },
         responseBody: { type: Object },
+        isSuspicious: { type: Boolean, default: false },
+        suspiciousReason: { type: String, default: null },
+        suspiciousDetails: { type: Object },
         user: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     },
     {
@@ -29,6 +32,8 @@ const requestLogSchema = new Schema(
 // Indexes for fast sorted queries and pagination without memory sort errors
 requestLogSchema.index({ createdAt: -1 });
 requestLogSchema.index({ requestStatus: 1, createdAt: -1 });
+requestLogSchema.index({ isSuspicious: 1, createdAt: -1 });
+requestLogSchema.index({ suspiciousReason: 1, createdAt: -1 });
 requestLogSchema.index({ requestMethod: 1, createdAt: -1 });
 requestLogSchema.index({ responseStatus: 1, createdAt: -1 });
 requestLogSchema.index({ requestUrl: 1, createdAt: -1 });

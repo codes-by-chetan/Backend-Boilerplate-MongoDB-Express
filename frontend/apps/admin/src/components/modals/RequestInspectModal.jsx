@@ -5,6 +5,7 @@ import { Badge } from "../ui/badge";
 import { JsonViewer } from "../common/JsonViewer";
 import { ErrorDetailsCallout } from "../common/ErrorDetailsCallout";
 import { UserAgentCallout } from "../common/UserAgentHighlight";
+import { SuspiciousBadge, SuspiciousCallout } from "../common/SuspiciousBadge";
 import {
   IpHistoryPanel,
   IpHistoryTriggerButton,
@@ -55,6 +56,7 @@ export function RequestInspectModal({
           <Badge variant={getStatusVariant(status)} className="shrink-0">
             {status}
           </Badge>
+          <SuspiciousBadge record={selectedRow} compact />
         </DialogTitle>
         <DialogDescription className="break-all text-xs">
           Database record ID: {selectedRow._id} | Recorded at {new Date(selectedRow.createdAt || selectedRow.timestamp).toLocaleString()}
@@ -127,6 +129,8 @@ export function RequestInspectModal({
             </span>
           </div>
         </div>
+
+        <SuspiciousCallout record={selectedRow} />
 
         <UserAgentCallout record={selectedRow} />
 

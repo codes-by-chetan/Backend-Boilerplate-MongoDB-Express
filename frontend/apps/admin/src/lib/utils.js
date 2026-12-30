@@ -376,3 +376,117 @@ export function formatRequestDuration(record) {
   }
   return { ms, label, shortLabel, badgeClass };
 }
+
+const SUSPICIOUS_REASON_META = {
+  env_honeypot_probe: {
+    label: ".env Honeypot Probe",
+    shortLabel: ".env Trap",
+    description: "Probed exposed .env secrets and received the decoy honeypot response.",
+  },
+  exploit_probe: {
+    label: "Exploit / CMS Probe",
+    shortLabel: "Exploit Probe",
+    description: "Targeted known CMS, framework, config, backup, or admin exploit paths.",
+  },
+  traversal_probe: {
+    label: "Path Traversal Probe",
+    shortLabel: "Traversal",
+    description: "Attempted directory traversal (../) or null-byte path escape sequence.",
+  },
+  dotfile_probe: {
+    label: "Hidden Dotfile Probe",
+    shortLabel: "Dotfile Probe",
+    description: "Probed hidden VCS or credential dotfiles such as .git, .aws, or .ssh.",
+  },
+  restricted_static_path: {
+    label: "Restricted Path Probe",
+    shortLabel: "Restricted Path",
+    description: "Attempted to access blocked server logs, screenshots, or legacy dumps.",
+  },
+  restricted_extension_probe: {
+    label: "Sensitive Extension Probe",
+    shortLabel: "Blocked Ext",
+    description: "Probed restricted script, database, backup, key, or config extension.",
+  },
+  scanner_throttled: {
+    label: "Rate-Limited Scanner",
+    shortLabel: "Jailed Scanner",
+    description: "Exceeded suspicious probe threshold and was temporarily jailed (429).",
+  },
+};
+
+const safeDecodeCandidate = (rawPath) => {
+  let current = String(rawPath || "").split("?")[0];
+  for (let i = 0; i < 2; i += 1) {
+    try {
+      const decoded = decodeURIComponent(current);
+      if (decoded === current) break;
+      current = decoded;
+    } catch {
+      break;
+    }
+  }
+  return current;
+};
+
+const UI_ENV_PROBE_RE = /^(?:.*\/)?\.env(?:\.[a-z0-9._-]+|~)?\/?$/i;
+const UI_DANGEROUS_EXT_RE = /(?:\.(?:php\d*|phtml|phar|asp|aspx|jsp|jspx|cgi|pl|py|rb|sh|bash|sql|sqlite|db|bak|old|orig|save|swp|swo|log|ini|yml|yaml|toml|pem|key|crt|p12|pfx|jks|kdbx|dist|lock|env)|~)$/i;
+const UI_ROOT_RESTRICTED_RE = /^\/(?:logs(?:\/|$)|screenshots(?:\/|$)|(?:admin\/)?index\.legacy\.html$|[^/]+\.legacy\.html$)/i;
+const UI_EXPLOIT_PATH_RE = /(?:^|\/)(?:\.git(?:\/|$|-)|\.svn(?:\/|$)|\.hg(?:\/|$)|\.aws(?:\/|$)|\.ssh(?:\/|$)|\.docker(?:\/|$)|\.kube(?:\/|$)|\.vscode(?:\/|$)|\.idea(?:\/|$)|wp-admin(?:\/|$)|wp-content(?:\/|$)|wp-includes(?:\/|$)|wp-login(?:\.php)?(?:\/|$)|wp-config(?:\.php)?|wp-conf(?:\.php)?|xmlrpc\.php|wlwmanifest\.xml|wordpress(?:\/|$)|phpmyadmin(?:\/|$)|adminer(?:\/|$)|cgi-bin(?:\/|$)|actuator(?:\/|$)|_debugbar(?:\/|$)|telescope(?:\/|$)|server-status(?:\/|$)|server-info(?:\/|$)|phpinfo(?:\.php)?|error_log|debug\.log|npm-debug\.log|randkeyword|ioxi-o|adminfuns|storage\/logs(?:\/|$)|config\.(?:js|json)$|alembic\.ini$|composer\.(?:json|lock)$|package(?:-lock)?\.json$|yarn\.lock$|pnpm-lock\.yaml$|Dockerfile$|docker-compose(?:\.[^/]+)?$|etc\/(?:passwd|shadow|dovecot)|(?:backup|dump)\.(?:sql|zip|tar|gz|tgz|bak|7z|rar)(?:\.gz)?$)/i;
+
+function inferSuspiciousReasonFromPath(rawUrl) {
+  const rawPath = String(rawUrl || "").split("?")[0];
+  const decodedPath = safeDecodeCandidate(rawPath);
+  for (const candidate of [rawPath, decodedPath]) {
+    if (!candidate) continue;
+    const norm = candidate.replace(/\\/g, "/");
+    const hasDot = norm.split("/").some((seg) => seg.startsWith(".") && seg !== ".well-known");
+    if (hasDot && UI_ENV_PROBE_RE.test(norm)) return "env_honeypot_probe";
+    if (candidate.includes("\0") || /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(candidate)) return "traversal_probe";
+    if (hasDot) return "dotfile_probe";
+    if (UI_ROOT_RESTRICTED_RE.test(candidate)) return "restricted_static_path";
+    if (UI_EXPLOIT_PATH_RE.test(candidate)) return "exploit_probe";
+    if (!candidate.startsWith("/api/") && UI_DANGEROUS_EXT_RE.test(candidate)) return "restricted_extension_probe";
+  }
+  return null;
+}
+
+/**
+ * Resolves security threat metadata for any logged, streamed, or archived request record.
+ */
+export function classifySuspiciousRecord(record) {
+  if (!record || typeof record !== "object") {
+    return { isSuspicious: false, reason: null, label: "", shortLabel: "", description: "", rateLimited: false, strikeCount: null };
+  }
+  const url = record.requestUrl || record.path || record.url || "";
+  const inferredReason = inferSuspiciousReasonFromPath(url);
+  const explicitFlag = Boolean(record.isSuspicious || record.suspiciousReason);
+  const isSuspicious = explicitFlag || Boolean(inferredReason);
+
+  if (!isSuspicious) {
+    return { isSuspicious: false, reason: null, label: "", shortLabel: "", description: "", rateLimited: false, strikeCount: null };
+  }
+
+  const reason = record.suspiciousReason || inferredReason || "suspicious_probe";
+  const meta = SUSPICIOUS_REASON_META[reason] || {
+    label: record.suspiciousLabel || String(reason).replace(/_/g, " "),
+    shortLabel: "Suspicious",
+    description: "Flagged by security shield heuristics as automated scanner or probe traffic.",
+  };
+  const status = Number(record.responseStatus ?? record.statusCode ?? 0);
+  const rateLimited = Boolean(record.suspiciousDetails?.rateLimited || status === 429);
+  const strikeCount =
+    typeof record.suspiciousDetails?.strikeCount === "number"
+      ? record.suspiciousDetails.strikeCount
+      : null;
+
+  return {
+    isSuspicious: true,
+    reason,
+    label: meta.label,
+    shortLabel: meta.shortLabel,
+    description: meta.description,
+    rateLimited,
+    strikeCount,
+  };
+}

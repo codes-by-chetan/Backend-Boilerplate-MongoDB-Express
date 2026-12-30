@@ -6,6 +6,10 @@ import models from "../models/index.js";
 import logger from "../config/logger.config.js";
 import config from "../config/env.config.js";
 import cryptoUtil from "../utils/crypto.util.js";
+import {
+    annotateSuspiciousLogRecord,
+    buildSuspiciousRequestQuery,
+} from "../middlewares/securityShield.middleware.js";
 
 class LogArchiveService {
     constructor() {
@@ -1040,9 +1044,26 @@ class LogArchiveService {
             const sortField = Object.keys(sort)[0] || "createdAt";
             const sortOrder = sort[sortField] === 1 || sort[sortField] === "asc" ? 1 : -1;
 
-            const [total, logs] = await Promise.all([
-                models.RequestLog.countDocuments(mongoFilter),
-                models.RequestLog.find(mongoFilter)
+            let effectiveLiveFilter = mongoFilter;
+            if (
+                mongoFilter &&
+                typeof mongoFilter === "object" &&
+                !Array.isArray(mongoFilter)
+            ) {
+                const keys = Object.keys(mongoFilter);
+                if (keys.length === 1 && mongoFilter.isSuspicious === true) {
+                    effectiveLiveFilter = buildSuspiciousRequestQuery();
+                } else if (
+                    keys.length === 1 &&
+                    typeof mongoFilter.suspiciousReason === "string"
+                ) {
+                    effectiveLiveFilter = buildSuspiciousRequestQuery(mongoFilter.suspiciousReason);
+                }
+            }
+
+            const [total, rawLiveLogs] = await Promise.all([
+                models.RequestLog.countDocuments(effectiveLiveFilter),
+                models.RequestLog.find(effectiveLiveFilter)
                     .sort({ [sortField]: sortOrder })
                     .skip(skip)
                     .limit(parsedLimit)
@@ -1050,6 +1071,7 @@ class LogArchiveService {
                     .lean(),
             ]);
 
+            const logs = rawLiveLogs.map((entry) => annotateSuspiciousLogRecord(entry));
             const execTimeMs = Math.round(performance.now() - startTime);
 
             return {
@@ -1063,6 +1085,7 @@ class LogArchiveService {
                 stats: {
                     total,
                     errorCount: logs.filter((l) => (l.responseStatus || 0) >= 400).length,
+                    suspiciousCount: logs.filter((l) => l.isSuspicious).length,
                 },
                 executionTimeMs: execTimeMs,
                 source: "live_mongodb",
@@ -1075,7 +1098,8 @@ class LogArchiveService {
             throw new Error("Date parameter is required to query archived logs.");
         }
 
-        const logs = await this.getArchiveLogs(date);
+        const rawLogs = await this.getArchiveLogs(date);
+        const annotatedLogs = rawLogs.map((doc) => annotateSuspiciousLogRecord(doc));
 
         // Apply sift (MongoDB query evaluator)
         const siftFn = sift.default || sift;
@@ -1086,7 +1110,7 @@ class LogArchiveService {
             throw new Error(`MongoDB filter syntax error: ${err.message}`);
         }
 
-        let filtered = logs.filter(matcher);
+        let filtered = annotatedLogs.filter(matcher);
 
         // Optional full-text string search across matched documents
         if (search && search.trim()) {
@@ -1101,6 +1125,8 @@ class LogArchiveService {
                 const clientBrowser = (doc.clientInfo?.browser || "").toLowerCase();
                 const clientOs = (doc.clientInfo?.os || "").toLowerCase();
                 const userAgent = (doc.userAgent || doc.requestHeaders?.["user-agent"] || "").toLowerCase();
+                const threatReason = (doc.suspiciousReason || "").toLowerCase();
+                const threatLabel = (doc.suspiciousLabel || "").toLowerCase();
                 return (
                     url.includes(lowerSearch) ||
                     ip.includes(lowerSearch) ||
@@ -1110,7 +1136,9 @@ class LogArchiveService {
                     browser.includes(lowerSearch) ||
                     clientBrowser.includes(lowerSearch) ||
                     clientOs.includes(lowerSearch) ||
-                    userAgent.includes(lowerSearch)
+                    userAgent.includes(lowerSearch) ||
+                    threatReason.includes(lowerSearch) ||
+                    threatLabel.includes(lowerSearch)
                 );
             });
         }
@@ -1120,6 +1148,7 @@ class LogArchiveService {
         let count3xx = 0;
         let count4xx = 0;
         let count5xx = 0;
+        let countSuspicious = 0;
         const methodCounts = {};
 
         for (const doc of filtered) {
@@ -1128,6 +1157,7 @@ class LogArchiveService {
             else if (st >= 300 && st < 400) count3xx++;
             else if (st >= 400 && st < 500) count4xx++;
             else if (st >= 500) count5xx++;
+            if (doc.isSuspicious) countSuspicious++;
 
             const m = doc.requestMethod || "UNKNOWN";
             methodCounts[m] = (methodCounts[m] || 0) + 1;
@@ -1175,7 +1205,8 @@ class LogArchiveService {
             },
             stats: {
                 totalMatched: total,
-                totalInArchive: logs.length,
+                totalInArchive: rawLogs.length,
+                suspiciousCount: countSuspicious,
                 byStatus: {
                     "2xx": count2xx,
                     "3xx": count3xx,

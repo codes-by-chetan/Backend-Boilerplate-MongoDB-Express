@@ -6,6 +6,7 @@ import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogFooter } fr
 import { JsonViewer } from "../common/JsonViewer";
 import { ErrorDetailsCallout } from "../common/ErrorDetailsCallout";
 import { UserAgentBadge, UserAgentCallout } from "../common/UserAgentHighlight";
+import { SuspiciousBadge, SuspiciousCallout } from "../common/SuspiciousBadge";
 import { Pagination } from "../common/Pagination";
 import {
   IpHistoryPanel,
@@ -38,6 +39,7 @@ import {
   Lock,
   KeyRound,
   Shield,
+  ShieldAlert,
   Loader2,
 } from "lucide-react";
 import { api } from "../../api/client";
@@ -46,6 +48,7 @@ import {
   extractRequestBrowser,
   extractRequestOrigin,
   formatRequestDuration,
+  classifySuspiciousRecord,
 } from "../../lib/utils";
 import { GitHubArchiveModal } from "../modals/GitHubArchiveModal";
 import { DecryptionReasonModal } from "../modals/DecryptionReasonModal";
@@ -749,6 +752,23 @@ export function ArchiveExplorerView() {
 
           <button
             type="button"
+            onClick={() => handlePresetClick({ isSuspicious: true })}
+            className="px-2.5 py-1 rounded-md bg-rose-500/10 hover:bg-rose-500/20 text-[11px] font-mono border border-rose-500/35 text-rose-600 dark:text-rose-400 font-semibold transition-colors inline-flex items-center gap-1"
+          >
+            <ShieldAlert className="h-3 w-3" />
+            <span>Suspicious / Attackers</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handlePresetClick({ suspiciousReason: "env_honeypot_probe" })}
+            className="px-2.5 py-1 rounded-md bg-rose-500/10 hover:bg-rose-500/20 text-[11px] font-mono border border-rose-500/30 text-rose-600 dark:text-rose-400 transition-colors"
+          >
+            .env Honeypot Probes
+          </button>
+
+          <button
+            type="button"
             onClick={() => handlePresetClick({ errors: { $exists: true, $ne: null } })}
             className="px-2.5 py-1 rounded-md bg-muted/60 hover:bg-muted text-[11px] font-mono border border-border/60 transition-colors"
           >
@@ -876,6 +896,17 @@ export function ArchiveExplorerView() {
               {execTimeMs ?? 0} ms
             </span>
           </div>
+
+          {typeof stats.suspiciousCount === "number" && (
+            <div className="p-3 rounded-lg border border-rose-500/30 bg-rose-500/10">
+              <span className="text-[10px] uppercase font-bold text-rose-600 dark:text-rose-400 block">
+                Suspicious Probes
+              </span>
+              <span className="text-lg font-bold font-mono tracking-tight text-rose-600 dark:text-rose-400">
+                {stats.suspiciousCount || 0}
+              </span>
+            </div>
+          )}
         </div>
       )}
 
@@ -931,12 +962,17 @@ export function ArchiveExplorerView() {
                     const ip = row.ipAddress?.clientIp || row.ipAddress || "-";
                     const origin = extractRequestOrigin(row);
                     const duration = formatRequestDuration(row);
+                    const threat = classifySuspiciousRecord(row);
 
                     return (
                       <tr
                         key={row._id || idx}
                         onClick={() => setSelectedDoc(row)}
-                        className="hover:bg-muted/40 cursor-pointer transition-colors"
+                        className={`cursor-pointer transition-colors ${
+                          threat.isSuspicious
+                            ? "bg-rose-500/[0.05] hover:bg-rose-500/[0.1] border-l-2 border-l-rose-500"
+                            : "hover:bg-muted/40"
+                        }`}
                       >
                         <td className="py-2.5 px-3 text-muted-foreground whitespace-nowrap text-[11px]">
                           {timeStr}
@@ -970,8 +1006,11 @@ export function ArchiveExplorerView() {
                             {row.responseStatus || 200}
                           </span>
                         </td>
-                        <td className="py-2.5 px-3 text-foreground font-medium truncate max-w-[280px]" title={row.requestUrl}>
-                          {row.requestUrl}
+                        <td className="py-2.5 px-3 text-foreground font-medium max-w-[320px]" title={row.requestUrl}>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <SuspiciousBadge record={row} compact />
+                            <span className="truncate min-w-0">{row.requestUrl}</span>
+                          </div>
                         </td>
                         <td className="py-2.5 px-3 whitespace-nowrap text-[11px]">
                           {duration.ms !== null ? (
@@ -1090,6 +1129,7 @@ export function ArchiveExplorerView() {
               <DialogTitle className="text-xs sm:text-sm font-mono break-all min-w-0 flex-1">
                 {selectedDoc?.requestUrl}
               </DialogTitle>
+              <SuspiciousBadge record={selectedDoc} compact />
             </div>
 
             <Button
@@ -1179,6 +1219,8 @@ export function ArchiveExplorerView() {
               </div>
             );
           })()}
+
+          <SuspiciousCallout record={selectedDoc} />
 
           <UserAgentCallout record={selectedDoc} />
 

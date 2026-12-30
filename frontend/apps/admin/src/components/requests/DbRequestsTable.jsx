@@ -3,8 +3,9 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Pagination } from "../common/Pagination";
 import { Eye, Clock } from "lucide-react";
-import { extractRequestOrigin, formatRequestDuration } from "../../lib/utils";
+import { extractRequestOrigin, formatRequestDuration, classifySuspiciousRecord } from "../../lib/utils";
 import { UserAgentBadge } from "../common/UserAgentHighlight";
+import { SuspiciousBadge } from "../common/SuspiciousBadge";
 
 export const getMethodVariant = (method = "GET") => {
   const m = (method || "GET").toLowerCase();
@@ -69,11 +70,16 @@ export function DbRequestsTable({
                 const userEmail = row.user?.email || (typeof row.user === "string" ? row.user : "Guest");
                 const origin = extractRequestOrigin(row);
                 const duration = formatRequestDuration(row);
+                const threat = classifySuspiciousRecord(row);
 
                 return (
                   <tr
                     key={row._id || idx}
-                    className="hover:bg-muted/40 transition-colors"
+                    className={`transition-colors ${
+                      threat.isSuspicious
+                        ? "bg-rose-500/[0.05] hover:bg-rose-500/[0.1] border-l-2 border-l-rose-500"
+                        : "hover:bg-muted/40"
+                    }`}
                   >
                     <td className="py-2 px-4 whitespace-nowrap">
                       <Badge variant={getMethodVariant(method)}>
@@ -85,8 +91,13 @@ export function DbRequestsTable({
                         {status}
                       </Badge>
                     </td>
-                    <td className="py-2 px-4 font-semibold text-foreground max-w-md xl:max-w-xl truncate" title={url}>
-                      {url}
+                    <td className="py-2 px-4 max-w-md xl:max-w-xl" title={url}>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <SuspiciousBadge record={row} compact />
+                        <span className="font-semibold text-foreground truncate min-w-0">
+                          {url}
+                        </span>
+                      </div>
                     </td>
                     <td className="py-2 px-4 whitespace-nowrap">
                       {duration.ms !== null ? (

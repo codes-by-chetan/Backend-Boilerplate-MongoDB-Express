@@ -6,6 +6,7 @@ import { JsonViewer } from "./JsonViewer";
 import { getMethodVariant, getStatusVariant } from "../requests/DbRequestsTable";
 import { extractRequestOrigin, formatRequestDuration } from "../../lib/utils";
 import { UserAgentBadge } from "./UserAgentHighlight";
+import { SuspiciousBadge } from "./SuspiciousBadge";
 import {
   History,
   Loader2,
@@ -404,6 +405,7 @@ export function IpHistoryPanel({ history, currentRequestId, onInspectLog }) {
                     <Badge variant={getStatusVariant(status)} className="shrink-0 text-[10px] px-1.5 py-0">
                       {status}
                     </Badge>
+                    <SuspiciousBadge record={row} compact />
                     <span className="font-mono text-[11px] truncate min-w-0 flex-1 text-foreground">
                       {row.requestUrl || row.url || "/"}
                     </span>
