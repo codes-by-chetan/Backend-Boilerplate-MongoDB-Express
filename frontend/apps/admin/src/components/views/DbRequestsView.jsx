@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Card, CardHeader, CardTitle, CardContent } from "../ui/card";
-import { Database, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { Database, AlertTriangle, CheckCircle2, ShieldAlert } from "lucide-react";
 import { api } from "../../api/client";
 import { findEncryptedFieldPaths } from "../../lib/utils";
 import { DbRequestsFilters } from "../requests/DbRequestsFilters";
@@ -18,6 +18,8 @@ export function DbRequestsView() {
   const [methodFilter, setMethodFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [statusCodeFilter, setStatusCodeFilter] = useState("");
+  const [securityFilter, setSecurityFilter] = useState("");
+  const [suspiciousCount, setSuspiciousCount] = useState(0);
   const [selectedRow, setSelectedRow] = useState(null);
 
   // Decryption justification modal state
@@ -147,10 +149,20 @@ export function DbRequestsView() {
     fetchAuditLogs(1);
   };
 
-  const fetchLogs = async (page = 1, limit = 20) => {
+  const fetchLogs = async (page = 1, limit = 20, overrideSecurityFilter = securityFilter) => {
     setLoading(true);
     setError("");
     try {
+      const secVal = overrideSecurityFilter || "";
+      let suspiciousParam = "";
+      let suspiciousReasonParam = "";
+      if (secVal === "true" || secVal === "false") {
+        suspiciousParam = secVal;
+      } else if (secVal.startsWith("reason:")) {
+        suspiciousParam = "true";
+        suspiciousReasonParam = secVal.slice("reason:".length);
+      }
+
       const params = {
         page,
         limit,
@@ -158,10 +170,15 @@ export function DbRequestsView() {
         ...(methodFilter && { method: methodFilter }),
         ...(statusFilter && { status: statusFilter }),
         ...(statusCodeFilter && { statusCode: statusCodeFilter }),
+        ...(suspiciousParam && { suspicious: suspiciousParam }),
+        ...(suspiciousReasonParam && { suspiciousReason: suspiciousReasonParam }),
       };
       const res = await api.getDbRequestLogs(params);
       const data = res.data || res;
       setLogs(data.logs || data.items || (Array.isArray(data) ? data : []));
+      if (typeof data.suspiciousCount === "number") {
+        setSuspiciousCount(data.suspiciousCount);
+      }
       if (data.pagination) {
         setPagination({
           page: data.pagination.page,
@@ -179,7 +196,7 @@ export function DbRequestsView() {
 
   useEffect(() => {
     fetchLogs(1, pagination.limit);
-  }, [methodFilter, statusFilter, statusCodeFilter]);
+  }, [methodFilter, statusFilter, statusCodeFilter, securityFilter]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -199,6 +216,9 @@ export function DbRequestsView() {
           setStatusFilter={setStatusFilter}
           statusCodeFilter={statusCodeFilter}
           setStatusCodeFilter={setStatusCodeFilter}
+          securityFilter={securityFilter}
+          onSecurityFilterChange={(val) => setSecurityFilter(val)}
+          suspiciousCount={suspiciousCount}
           onSearchSubmit={handleSearchSubmit}
           onOpenAuditModal={handleOpenAuditModal}
           onRefresh={() => fetchLogs(pagination.page, pagination.limit)}
@@ -222,10 +242,25 @@ export function DbRequestsView() {
 
       {/* Table */}
       <Card>
-        <CardHeader className="p-4 border-b border-border flex flex-row items-center justify-between">
-          <div className="flex items-center gap-2">
+        <CardHeader className="p-4 border-b border-border flex flex-row items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap">
             <Database className="h-4 w-4 text-primary" />
             <CardTitle className="text-sm font-semibold">MongoDB HTTP Request Logs</CardTitle>
+            {suspiciousCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setSecurityFilter((prev) => (prev === "true" ? "" : "true"))}
+                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                  securityFilter === "true" || securityFilter.startsWith("reason:")
+                    ? "border-rose-500 bg-rose-500 text-white"
+                    : "border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20"
+                }`}
+                title="Click to review only flagged suspicious scanner & honeypot probes"
+              >
+                <ShieldAlert className="h-3 w-3" />
+                <span>{suspiciousCount} suspicious</span>
+              </button>
+            )}
           </div>
           <span className="text-xs text-muted-foreground">
             {pagination.totalItems} logged requests

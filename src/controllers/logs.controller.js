@@ -14,6 +14,10 @@ import config from "../config/env.config.js";
 import services from "../services/index.js";
 import getIpDetails from "../utils/getIpDetails.js";
 import { resolveRequestOrigin } from "../utils/requestContext.util.js";
+import {
+    buildSuspiciousRequestQuery,
+    annotateSuspiciousLogRecord,
+} from "../middlewares/securityShield.middleware.js";
 
 const logsDirectory = path.join(process.cwd(), "logs");
 const safeLogFileNamePattern = /^logs-\d{4}-\d{2}-\d{2}\.html$/;
@@ -250,7 +254,7 @@ export const getDbRequestLogs = asyncHandler(async (req, res) => {
     const skip = (page - 1) * limit;
 
     const filter = {};
-    const andConditions = [];
+    const baseAndConditions = [];
 
     if (req.query.status) {
         filter.requestStatus = req.query.status;
@@ -275,17 +279,18 @@ export const getDbRequestLogs = asyncHandler(async (req, res) => {
     if (req.query.ip) {
         const ipCondition = buildIpFilterCondition(req.query.ip);
         if (ipCondition) {
-            andConditions.push(ipCondition);
+            baseAndConditions.push(ipCondition);
         }
     }
     if (req.query.search) {
         const searchRegex = { $regex: escapeRegExp(req.query.search.trim()), $options: "i" };
-        andConditions.push({
+        baseAndConditions.push({
             $or: [
                 { requestUrl: searchRegex },
                 { origin: searchRegex },
                 { browser: searchRegex },
                 { userAgent: searchRegex },
+                { suspiciousReason: searchRegex },
                 { "clientInfo.browser": searchRegex },
                 { "clientInfo.os": searchRegex },
                 { "requestHeaders.user-agent": searchRegex },
@@ -296,11 +301,6 @@ export const getDbRequestLogs = asyncHandler(async (req, res) => {
                 { "errorDetails.stack": searchRegex },
             ],
         });
-    }
-    if (andConditions.length === 1) {
-        Object.assign(filter, andConditions[0]);
-    } else if (andConditions.length > 1) {
-        filter.$and = andConditions;
     }
     if (req.query.dateFrom || req.query.dateTo) {
         filter.createdAt = {};
@@ -314,6 +314,36 @@ export const getDbRequestLogs = asyncHandler(async (req, res) => {
         }
     }
 
+    const suspiciousFilter = String(req.query.suspicious || "").trim().toLowerCase();
+    const suspiciousReason = String(req.query.suspiciousReason || "").trim();
+
+    const buildMergedFilter = (conditions) => {
+        const merged = { ...filter };
+        if (conditions.length === 1) {
+            Object.assign(merged, conditions[0]);
+        } else if (conditions.length > 1) {
+            merged.$and = conditions;
+        }
+        return merged;
+    };
+
+    const baseFilter = buildMergedFilter(baseAndConditions);
+    const suspiciousCountFilter =
+        Object.keys(baseFilter).length > 0
+            ? { $and: [baseFilter, buildSuspiciousRequestQuery()] }
+            : buildSuspiciousRequestQuery();
+
+    const finalAndConditions = [...baseAndConditions];
+    if (["true", "1", "only", "yes"].includes(suspiciousFilter)) {
+        finalAndConditions.push(buildSuspiciousRequestQuery(suspiciousReason));
+    } else if (suspiciousReason) {
+        finalAndConditions.push(buildSuspiciousRequestQuery(suspiciousReason));
+    } else if (["false", "0", "clean", "no"].includes(suspiciousFilter)) {
+        finalAndConditions.push({ $nor: [buildSuspiciousRequestQuery()] });
+    }
+
+    const finalFilter = buildMergedFilter(finalAndConditions);
+
     const allowedSortFields = [
         "createdAt",
         "responseStatus",
@@ -323,14 +353,16 @@ export const getDbRequestLogs = asyncHandler(async (req, res) => {
         "requestType",
         "origin",
         "browser",
+        "isSuspicious",
     ];
     const sortBy = allowedSortFields.includes(req.query.sortBy) ? req.query.sortBy : "createdAt";
     const order = req.query.order === "asc" ? 1 : -1;
     const sort = { [sortBy]: order };
 
-    const [total, logs] = await Promise.all([
-        models.RequestLog.countDocuments(filter),
-        models.RequestLog.find(filter)
+    const [total, suspiciousCount, rawLogs] = await Promise.all([
+        models.RequestLog.countDocuments(finalFilter),
+        models.RequestLog.countDocuments(suspiciousCountFilter),
+        models.RequestLog.find(finalFilter)
             .sort(sort)
             .skip(skip)
             .limit(limit)
@@ -339,11 +371,14 @@ export const getDbRequestLogs = asyncHandler(async (req, res) => {
             .lean(),
     ]);
 
+    const logs = rawLogs.map((entry) => annotateSuspiciousLogRecord(entry));
+
     res.status(200).json(
         new ApiResponse(
             200,
             {
                 logs,
+                suspiciousCount,
                 pagination: {
                     page,
                     limit,
@@ -357,6 +392,8 @@ export const getDbRequestLogs = asyncHandler(async (req, res) => {
                     method: req.query.method || "",
                     statusCode: req.query.statusCode || "",
                     statusGroup: req.query.statusGroup || "",
+                    suspicious: suspiciousFilter,
+                    suspiciousReason,
                     sortBy,
                     order: req.query.order === "asc" ? "asc" : "desc",
                 },

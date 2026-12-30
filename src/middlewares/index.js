@@ -14,7 +14,7 @@ import authRateLimiter, {
     resetPasswordLimiter,
 } from "./authRateLimiter.middleware.js";
 import sanitizeInputs from "./sanitize.middleware.js";
-import securityShieldMiddleware from "./securityShield.middleware.js";
+import securityShieldMiddleware, { envDecoyMiddleware } from "./securityShield.middleware.js";
 
 const middlewares = {
     dbLogger,
@@ -30,6 +30,7 @@ const middlewares = {
     authRateLimiter,
     sanitizeInputs,
     securityShieldMiddleware,
+    envDecoyMiddleware,
     rateLimiters: {
         login: loginLimiter,
         adminLogin: adminLoginLimiter,
@@ -54,6 +55,7 @@ export {
     authRateLimiter,
     sanitizeInputs,
     securityShieldMiddleware,
+    envDecoyMiddleware,
     loginLimiter,
     adminLoginLimiter,
     registerLimiter,
